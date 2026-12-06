@@ -51,6 +51,11 @@ runtime:
 # =============================================================================
 # Attachments
 # =============================================================================
+# Desktop local gateway is enabled by default. Set false on a machine used
+# only as a client of configured remote gateways.
+# desktop:
+#   local_gateway: true
+
 # Where the TUI/Desktop gateway stages session file attachments (file uploads and
 # pasted text). Read per profile: a session bound to profile X follows X's own
 # config.yaml, so each agent's attachments stay with its workspace.

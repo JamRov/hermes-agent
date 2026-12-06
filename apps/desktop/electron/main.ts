@@ -2,12 +2,16 @@ import { type ChildProcess, execFileSync, spawn } from 'node:child_process'
 
 import { createGlobalRemoteSessionRoute, probeRemoteAuthMode } from './global-remote-session-route'
 import type { GatewayEndpoint } from './local-gateway'
-import { configurePythonGatewayTicketClient, createLocalGatewayDials, createStaleGatewayRestarter, ensureLocalGateway, localGatewayDial, nativeGatewayHttpHeaders, registerRemoteGatewayTickets, restartLocalGatewayBehind, runGatewayEnsure, runGatewayOwnerRestart } from './local-gateway'
+import { assertLocalGatewayAllowed, assertLocalGatewayCommandAllowed, configurePythonGatewayTicketClient, createLocalGatewayDials, createStaleGatewayRestarter, ensureLocalGateway, localGatewayDial, nativeGatewayHttpHeaders, registerRemoteGatewayTickets, restartLocalGatewayBehind, runGatewayEnsure, runGatewayOwnerRestart } from './local-gateway'
 import { closeGatewayTicketBridges, createGatewayTicketResolver } from './local-gateway-python'
 import { createPluginWsUrlHandler } from './plugin-ws-url'
 const localGatewayDials = createLocalGatewayDials()
 configurePythonGatewayTicketClient(createGatewayTicketResolver(
-  async () => ensureRuntime(await resolveHermesBackend([]), () => undefined), resolveHermesCwd))
+  async () => {
+    assertLocalGatewayAllowed(desktopLocalGatewayEnabled)
+
+    return ensureRuntime(await resolveHermesBackend([]), () => undefined)
+  }, resolveHermesCwd))
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import http from 'node:http'
@@ -213,6 +217,7 @@ import {
 } from './connection-registry'
 import type { RegistryConnection } from './connection-registry'
 import type { RosterProfileMetadata } from './connection-registry'
+import { rendererConnectionsRegistry, visibleGatewayConnections } from './connection-registry-presentation'
 import { forgetRemovedGlobalRoute, registerGlobalRoute, removeSavedConnection } from './connection-registry-remove'
 import { buildRemoteBlock } from './connection-remote-block'
 import { liveWindowState, overlayWindowState } from './connection-window-state'
@@ -1275,6 +1280,7 @@ const HERMES_HOME: string = resolveMainHermesHome(app.getPath('home'))
 // processes only from the browser's pre-launch command line.
 // `desktop.ssh_path` (#103288) rides the same pre-window read: an explicit
 // Windows ssh client for when the in-box OpenSSH is missing or broken.
+let desktopLocalGatewayEnabled = true
 let desktopSshPathOverride = ''
 let desktopSshBudgets: DesktopSshBudgets = {} // desktop.ssh_*_timeout (#132508)
 
@@ -1288,6 +1294,7 @@ let desktopSshBudgets: DesktopSshBudgets = {} // desktop.ssh_*_timeout (#132508)
   }
 
   const desktopLaunchConfig = readDesktopLaunchConfig(desktopLaunchYaml)
+  desktopLocalGatewayEnabled = desktopLaunchConfig.localGateway !== false
   desktopSshPathOverride = desktopLaunchConfig.sshPath || ''
   desktopSshBudgets = readDesktopSshBudgets(desktopLaunchYaml)
 
@@ -4133,6 +4140,8 @@ const backendOwnership = createBackendOwnership({
 })
 
 function reapOrphanedBackendsOnce() {
+  if (!desktopLocalGatewayEnabled) { return Promise.resolve() }
+
   if (!backendOrphanReapPromise) {
     backendOrphanReapPromise = backendOwnership
       .reapOrphans()
@@ -4754,6 +4763,8 @@ const installedRuntimeGate = createInstalledRuntimeGate(process.env, rememberLog
 const BOOT_RUNG_PROBE = { hermesHome: HERMES_HOME, onProbeTimeout: 'accept', log: rememberLog } as const
 
 async function resolveHermesBackend(backendArgs: string[], progress?: typeof advanceBootProgress): Promise<ResolvedHermesBackend> {
+  assertLocalGatewayCommandAllowed(desktopLocalGatewayEnabled, backendArgs)
+
   const payload = await runnableBundledPayload(rememberLog, progress)
 
   if (payload) {
@@ -8225,28 +8236,7 @@ function sanitizeRegistryConnection(entry) {
 }
 
 function sanitizeConnectionsRegistry(registry = readDesktopConnectionsRegistry()) {
-  // Same keyring signal the v1 sanitize exposes: lets the Connections panel
-  // offer the plain-text opt-in on keyring-less Linux instead of failing.
-  // Policy-aware: never touches safeStorage while encryption is opted out.
-  const secureTokenStorage = probeSecureTokenStorage()
-
-  return {
-    version: registry.version,
-    primary: registry.primary,
-    launchMode: registry.launchMode,
-    lastUsed: registry.lastUsed,
-    secureTokenStorage,
-    connections: registry.connections.map(sanitizeRegistryConnection),
-    // Surface quarantined-entry NOTICES only (reason + best-effort label) —
-    // the raw entries can carry token envelopes and stay in the file (#94246).
-    quarantined: (registry.quarantined || []).map(q => ({
-      reason: String(q?.reason || 'unknown'),
-      label:
-        q && q.entry && typeof q.entry === 'object' && typeof (q.entry as any).label === 'string'
-          ? (q.entry as any).label
-          : ''
-    }))
-  }
+  return rendererConnectionsRegistry(registry, desktopLocalGatewayEnabled, probeSecureTokenStorage(), sanitizeRegistryConnection)
 }
 
 /**
@@ -10028,6 +10018,10 @@ async function ensureRegistryBackend(
     managedConnectionUpdateGate.assertCanDial(id, managedUpdateCorrelation)
   }
 
+  if (source.kind === 'local') {
+    assertLocalGatewayAllowed(desktopLocalGatewayEnabled)
+  }
+
   const profileKey = String(profile ?? '').trim() || 'default'
   let resolvedRegistrySshConfig
   let registryEffectiveFingerprintPromise: null | Promise<string> = null
@@ -10864,6 +10858,7 @@ async function dialPoolBackend(profile, entry, opts: { forceLocal?: boolean; poo
     }
   }
 
+  assertLocalGatewayAllowed(desktopLocalGatewayEnabled)
   assertLocalProfileCanStart(profile, profileDeletionGate, key =>
     directoryExists(path.join(HERMES_HOME, 'profiles', key))
   )
@@ -11285,12 +11280,15 @@ async function startHermes(requestedProfile?: string, inheritsPrimary = false) {
       connectRemote,
       ensureLocalRuntime: backend =>
         ensureRuntime(backend, () => backendConnectionState.assertCurrentAttempt(connectionAttempt)),
-      prepareLocalBackend: () =>
-        launchedProfiles.startLocally(activeProfile || primaryProfile, async () => {
+      prepareLocalBackend: () => {
+        assertLocalGatewayAllowed(desktopLocalGatewayEnabled)
+
+        return launchedProfiles.startLocally(activeProfile || primaryProfile, async () => {
           await advanceBootProgress('backend.runtime', 'Resolving Hermes runtime', 28)
 
           return resolveHermesBackend(backendArgs, advanceBootProgress)
-        }),
+        })
+      },
       resolveRemote: () => {
         // Classify immediately before each throwing resolve. This callback runs
         // both for an already-saved remote and after first-run remote Apply.
@@ -14236,7 +14234,7 @@ async function enumerateRegistryAgentSources(registry = readDesktopConnectionsRe
 
   return withoutInteractiveOauthLogin(() =>
     Promise.all(
-      registry.connections.map(async connection => {
+      visibleGatewayConnections(registry.connections, desktopLocalGatewayEnabled).map(async connection => {
         let sourceFailureDetail = ''
 
         let raw: {

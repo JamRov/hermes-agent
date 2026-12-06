@@ -15,6 +15,32 @@ export interface DesktopLaunchConfig {
   rendererAccessibility?: boolean
   /** `desktop.ssh_path`: explicit Windows ssh client (#103288); unset when absent. */
   sshPath?: string
+  /** Opt out of the local gateway while keeping configured remote connections. */
+  localGateway?: boolean
+}
+
+function readElectronFlags(value: string, lines: string[], start: number, unquote: (raw: string) => string): string[] {
+  if (value.startsWith('[') && value.endsWith(']')) {
+    return value.slice(1, -1).split(',').map(unquote).filter(Boolean)
+  }
+
+  if (value) {
+    return unquote(value).split(/\s+/).filter(Boolean)
+  }
+
+  const items: string[] = []
+
+  for (let i = start + 1; i < lines.length; i += 1) {
+    const item = /^ {4}- (.*)$/.exec(lines[i])
+
+    if (!item) {
+      break
+    }
+
+    items.push(unquote(item[1]))
+  }
+
+  return items.filter(Boolean)
 }
 
 export interface PlannedSwitch {
@@ -46,8 +72,6 @@ export function readDesktopLaunchConfig(yamlText: string): DesktopLaunchConfig {
 
   const blockLines: string[] = []
 
-  const splitFlow = (raw: string) => raw.slice(1, -1).split(',').map(unquote).filter(Boolean)
-
   for (let i = start + 1; i < lines.length; i += 1) {
     const line = lines[i]
 
@@ -75,6 +99,12 @@ export function readDesktopLaunchConfig(yamlText: string): DesktopLaunchConfig {
       if (sshPath) {
         out.sshPath = sshPath
       }
+    } else if (key === 'local_gateway') {
+      const word = unquote(value).toLowerCase()
+
+      if (word === 'false' || word === 'true') {
+        out.localGateway = word === 'true'
+      }
     } else if (key === 'renderer_accessibility') {
       const word = unquote(value).toLowerCase()
 
@@ -87,25 +117,7 @@ export function readDesktopLaunchConfig(yamlText: string): DesktopLaunchConfig {
       const mb = Number.parseInt(unquote(value), 10)
       out.rendererMaxOldSpaceMb = Number.isFinite(mb) && mb > 0 ? mb : 0
     } else if (key === 'electron_flags') {
-      if (value.startsWith('[') && value.endsWith(']')) {
-        out.electronFlags = splitFlow(value)
-      } else if (value) {
-        out.electronFlags = unquote(value).split(/\s+/).filter(Boolean)
-      } else {
-        const items: string[] = []
-
-        for (let j = i + 1; j < lines.length; j += 1) {
-          const item = /^ {4}- (.*)$/.exec(lines[j])
-
-          if (!item) {
-            break
-          }
-
-          items.push(unquote(item[1]))
-        }
-
-        out.electronFlags = items.filter(Boolean)
-      }
+      out.electronFlags = readElectronFlags(value, lines, i, unquote)
     }
   }
 

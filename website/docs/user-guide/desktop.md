@@ -840,6 +840,19 @@ Saved connections live at the machine level, and switching profiles does not cha
 - **Signed out on every restart** — set `HERMES_DASHBOARD_BASIC_AUTH_SECRET` to a stable value. Without it the token-signing key is regenerated per boot, invalidating all sessions.
 - **Connection refused / times out** — the backend bound to `127.0.0.1` (the default) or a firewall/VPN is blocking the port. Bind to `0.0.0.0` or the tailscale IP and open the port to your trusted network.
 
+To use Desktop only with configured remote gateways, connect to a remote first,
+then set the following in the Desktop machine's `config.yaml` and restart Desktop:
+
+```yaml
+desktop:
+  local_gateway: false
+```
+
+Desktop then hides **This device** and refuses to attach to or start its local
+gateway. Remote and SSH entries remain available, including an explicitly
+configured remote URL on loopback. Omit the setting or set it to `true` to
+restore the default local and mixed behavior.
+
 For the same setup from the web-dashboard angle, see [Web Dashboard → Connecting Hermes Desktop to a remote backend](./features/web-dashboard.md#connecting-hermes-desktop-to-a-remote-backend); the env vars are catalogued under [Environment Variables → Web Dashboard & Hermes Desktop](../reference/environment-variables.md#web-dashboard--hermes-desktop).
 
 ### Window context unavailable on Windows ARM64

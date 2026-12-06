@@ -5,6 +5,19 @@ import { profileCollectionRoute, profileRouteSuffix } from './profile-routes'
 import { mountFreeEnv } from './relaunch-target'
 import { hiddenWindowsChildOptions, windowsShellCommand } from './windows-child-options'
 
+/** Refuse before resolving, attaching to or starting an on-device gateway. */
+export function assertLocalGatewayAllowed(enabled: boolean): void {
+  if (!enabled) {
+    throw new Error('Local gateway access is disabled for this Desktop. Select a remote connection.')
+  }
+}
+
+export function assertLocalGatewayCommandAllowed(enabled: boolean, args: readonly string[]): void {
+  if (args.includes('gateway')) {
+    assertLocalGatewayAllowed(enabled)
+  }
+}
+
 // `hermes gateway ensure` answers with a protocol verdict (ready, or `starting: deadline`) within
 // its own startup deadline: `--timeout` defaults to 60 s (hermes_cli/gateway_runtime.py
 // DEFAULT_ENSURE_TIMEOUT). The client is killed only after that deadline plus interpreter start
