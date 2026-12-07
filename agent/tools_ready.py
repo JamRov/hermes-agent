@@ -22,8 +22,9 @@ def ready_but_held(agent: Any) -> frozenset[str]:
     selection exposes and its live session exposes nowhere. Exposed means a top-level tool, or a name
     listed in a Tool Search bridge description: behind Tool Search a deferred tool is callable through
     the bridge, but a frozen listing that never names it leaves the model unaware of it. A gated tool
-    the selection leaves out is in neither build, so it is never offered. Side agents never report."""
-    if getattr(agent, "side_agent", False):
+    the selection leaves out is in neither build, so it is never offered. Side agents and background
+    forks (``_skip_mcp_refresh``: they keep the parent's tools[] for cache parity) never report."""
+    if getattr(agent, "side_agent", False) or getattr(agent, "_skip_mcp_refresh", False):
         return frozenset()
     from tools import registry as registry_mod
 
@@ -177,13 +178,14 @@ def auto_reload_enabled(agent: Any) -> bool:
 
 
 def _auto_reload(agent: Any, held: frozenset[str], sessions: Any, session_id: Any) -> frozenset[str]:
-    """Opted-in reload before the turn: release the freeze, rebuild the tool array without prefix
-    preservation (one cache miss), clear the keys, and leave the loaded names for the surfaces."""
+    """Opted-in reload before the turn: release the freeze and append the held tools with the sent
+    prefix kept (one cache miss; a tool whose check briefly fails is carried, so its flap back costs
+    nothing), clear the keys, and leave the loaded names for the surfaces."""
     from agent import tool_snapshot
 
     if session_id:
         tool_snapshot.release_tool_freeze(session_id)
-    tool_snapshot.refresh_agent_mcp_tools(agent, quiet_mode=True, preserve_prefix=False)
+    tool_snapshot.refresh_agent_mcp_tools(agent, quiet_mode=True, preserve_prefix=True, release_held=True)
     still_held = ready_but_held(agent)  # a tool may land deferred: listed in the bridge, not top-level
     loaded = sorted(held - still_held)
     agent._tools_ready_loaded = loaded

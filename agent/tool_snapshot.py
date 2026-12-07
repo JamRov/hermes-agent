@@ -84,7 +84,8 @@ def _frozen_tool_names(registered: set) -> frozenset:
 
 def _publish_tool_snapshot(
     agent, new_defs: list, new_names: set, *, snapshot_generation: int, built_generation: int, selection: tuple,
-    staged_engine_names: set, content_aware: bool, prefix_registered: Optional[set]) -> Optional[set]:
+    staged_engine_names: set, content_aware: bool, prefix_registered: Optional[set],
+    release_held: bool = False) -> Optional[set]:
     """Single atomic read-diff-publish under ``_agent_tools_lock`` so ``added`` matches what
     was published and a stale (older-generation) rebuild can't overwrite a newer one. Returns
     the added names, or None when nothing was published (unchanged, or a newer snapshot won)."""
@@ -102,8 +103,9 @@ def _publish_tool_snapshot(
             # for that (#101367). A registration or a widened selection appends as before.
             recorded_selection = getattr(agent, "_tool_snapshot_selection", None)
             frozen = built_generation == published_gen and selection == recorded_selection
-            held = _frozen_tool_names(prefix_registered) if frozen else frozenset()
-            new_defs, new_names = _merge_preserving_prefix(current_defs, new_defs, prefix_registered, held)
+            held = _frozen_tool_names(prefix_registered) if frozen and not release_held else frozenset()
+            new_defs, new_names = _merge_preserving_prefix(
+                current_defs, new_defs, prefix_registered, held, refresh_bridges=release_held)
         new_defs, new_names = _drop_session_tools(agent, new_defs, new_names)
         # Record the generation (the one read BEFORE the build: a registration that landed during it may
         # be missing from these definitions) and selection even when unchanged, so an in-flight older
@@ -126,7 +128,7 @@ def _publish_tool_snapshot(
 
 def refresh_agent_mcp_tools(
     agent, *, enabled_override=None, disabled_override=None, quiet_mode: bool = True,
-    content_aware: bool = False, preserve_prefix: bool = False) -> set:
+    content_aware: bool = False, preserve_prefix: bool = False, release_held: bool = False) -> set:
     """Re-derive an already-built agent's tool snapshot from the live registry; returns the
     newly-added tool names (empty when unchanged). The agent snapshots ``agent.tools`` at build
     time, so servers that connect later (slow OAuth, ``/reload mcp``) are invisible until
@@ -144,6 +146,11 @@ def refresh_agent_mcp_tools(
     append at the tail, unless neither the registry generation nor the toolset selection moved since
     the last snapshot: then only a ``check_fn`` flip can bring a name in, and tools[] stays frozen for
     it (bridge tools included). The caller owns the prompt-cache contract.
+
+    ``release_held`` (with ``preserve_prefix``): a reload of tools the freeze held back
+    (``agent.tools_ready``). The prefix is kept as above and flapped tools are carried, but the
+    held names append and the Tool Search bridge entries take their fresh listing, so a deferred
+    ready tool is named. One prompt-cache miss; a later flap back changes nothing.
 
     With ``preserve_prefix`` off (explicit ``/reload mcp``, and a rebuild before the
     first turn) a same-name schema change is published. The caller has already
@@ -171,7 +178,9 @@ def refresh_agent_mcp_tools(
             prefix_registered = {entry.name for entry in registry.get_all_entries()}
         except Exception:
             pass  # fail open to the plain rebuild
-    else:
+    if release_held:
+        content_aware = True  # a refreshed bridge listing moves bytes, not names
+    if not preserve_prefix:
         # Explicit reload and pre-first-turn rebuild. A same-name description
         # change has to publish; between-turns refresh keeps preserve_prefix.
         content_aware = True
@@ -180,7 +189,7 @@ def refresh_agent_mcp_tools(
     added = _publish_tool_snapshot(
         agent, new_defs, new_names, snapshot_generation=snapshot_generation, built_generation=built_generation,
         selection=tool_selection_key(enabled, disabled), staged_engine_names=staged_engine_names,
-        content_aware=content_aware, prefix_registered=prefix_registered)
+        content_aware=content_aware, prefix_registered=prefix_registered, release_held=release_held)
     backend_before = getattr(agent, "_delegation_backend", None)
     published_gen = getattr(agent, "_tool_snapshot_generation", -1)
     stale = isinstance(published_gen, int) and snapshot_generation < published_gen  # a newer snapshot won
@@ -413,7 +422,8 @@ def restore_agent_tool_prefix(agent, saved) -> bool:
 
 
 def _merge_preserving_prefix(current_defs: list, new_defs: list, registered_names: set,
-                             held: frozenset | set = frozenset()) -> tuple[list, set]:
+                             held: frozenset | set = frozenset(), *,
+                             refresh_bridges: bool = False) -> tuple[list, set]:
     """Fold a fresh tool snapshot into a live one without moving existing bytes. Ordered by
     ``current_defs`` (the cached request prefix): a name already sent keeps its slot and the
     schema bytes already sent; a name only in the live list is kept if still registered
@@ -438,7 +448,9 @@ def _merge_preserving_prefix(current_defs: list, new_defs: list, registered_name
     for entry in current_defs:
         name = _def_name(entry)
         replacement = fresh.pop(name, None)
-        if replacement is not None or name in BRIDGE_TOOL_NAMES or (name and name in registered_names):
+        if refresh_bridges and replacement is not None and name in BRIDGE_TOOL_NAMES:
+            merged.append(replacement)  # a release of held tools: the listing names them
+        elif replacement is not None or name in BRIDGE_TOOL_NAMES or (name and name in registered_names):
             merged.append(entry)
     merged.extend(entry for name, entry in fresh.items() if name not in held)
     return merged, {_def_name(t) for t in merged}

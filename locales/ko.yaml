@@ -48,6 +48,7 @@ gateway:
     reloaded: "Reloaded. The new tools are available from your next message."
     always_followup: "ℹ️ New tools now load by themselves at the start of your next message. Turn this off with `approvals.tools_ready_auto_reload: false` in config.yaml."
     cancelled: "Not reloaded. The new tools wait until you reload or start a new chat."
+    busy: "This chat is busy right now, so nothing was reloaded. I will offer the reload again after this reply."
   approval_expired: "⚠️ 승인이 만료되었습니다 (에이전트가 더 이상 대기하지 않습니다). 에이전트에게 다시 시도하도록 요청하세요."
   draining: "⏳ 재시작 전에 활성 에이전트 {count}명을 정리하는 중..."
   goal_cleared: "✓ 목표가 삭제되었습니다."

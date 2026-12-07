@@ -645,3 +645,49 @@ def test_release_tool_freeze_lets_pin_restore_add_held_tool(monkeypatch):
 
     assert _mcp_agent._pin_restore_held(agent, {"read_file", "ha_get_state"}) == (False, frozenset())
     assert reprobed == [True]
+
+
+def _frozen(agent):
+    """An agent whose snapshot matches the registry generation and selection: the tools[] freeze."""
+    from tools import registry as registry_mod
+    from tools.toolsets import tool_selection_key
+
+    agent._tool_snapshot_generation = registry_mod.registry._generation
+    agent._tool_snapshot_selection = tool_selection_key(agent.enabled_toolsets, agent.disabled_toolsets)
+    return agent
+
+
+def test_release_held_appends_ready_tools_and_keeps_the_prefix(monkeypatch):
+    """A reload of held tools keeps every sent tool in its slot (a flapped one included) and appends
+    the ready ones at the tail, so a later flap back does not make them held again."""
+    agent = _frozen(_agent(["read_file", "browser_navigate"]))
+    before = list(agent.tools)
+    _serve(monkeypatch, [_tool("read_file"), _tool("ha_get_state")])  # browser_navigate flapped out
+    _registered(monkeypatch, ["read_file", "browser_navigate", "ha_get_state"])
+
+    assert _mcp_agent.refresh_agent_mcp_tools(agent, preserve_prefix=True) == set()  # the freeze holds it
+
+    added = _mcp_agent.refresh_agent_mcp_tools(agent, preserve_prefix=True, release_held=True)
+    assert added == {"ha_get_state"}
+    assert agent.tools[:2] == before
+    assert [t["function"]["name"] for t in agent.tools] == ["read_file", "browser_navigate", "ha_get_state"]
+
+
+def test_release_held_refreshes_the_bridge_listing(monkeypatch):
+    """A ready tool that lands deferred is only shown through the bridge's listing: the release
+    publishes the fresh bridge entry in its slot."""
+    from tools.tool_search_catalog import BRIDGE_TOOL_NAMES
+
+    built = _tool("tool_search")
+    built["function"]["description"] = "Search: web_extract"
+    agent = _frozen(_agent(["read_file"]))
+    agent.tools.append(built)
+    agent.valid_tool_names.add("tool_search")
+    fresh = _tool("tool_search")
+    fresh["function"]["description"] = "Search: web_extract, ha_get_state"
+    _serve(monkeypatch, [_tool("read_file"), fresh])
+    _registered(monkeypatch, ["read_file", "web_extract", "ha_get_state", *BRIDGE_TOOL_NAMES])
+
+    _mcp_agent.refresh_agent_mcp_tools(agent, preserve_prefix=True, release_held=True)
+    assert agent.tools[0] == _tool("read_file")
+    assert agent.tools[1]["function"]["description"] == "Search: web_extract, ha_get_state"

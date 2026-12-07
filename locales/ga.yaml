@@ -48,6 +48,7 @@ gateway:
     reloaded: "Reloaded. The new tools are available from your next message."
     always_followup: "ℹ️ New tools now load by themselves at the start of your next message. Turn this off with `approvals.tools_ready_auto_reload: false` in config.yaml."
     cancelled: "Not reloaded. The new tools wait until you reload or start a new chat."
+    busy: "This chat is busy right now, so nothing was reloaded. I will offer the reload again after this reply."
   approval_expired: "⚠️ Tá an cead imithe in éag (níl an gníomhaire ag fanacht níos mó). Iarr ar an ngníomhaire iarracht eile a dhéanamh."
   draining: "⏳ Ag fanacht le {count} gníomhaire(í) gníomhach roimh atosú..."
   goal_cleared: "✓ Sprioc glanta."

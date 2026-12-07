@@ -254,7 +254,7 @@ def test_auto_reload_adds_tools_before_turn(monkeypatch, world, sessions):
     monkeypatch.setattr(tool_snapshot, "release_tool_freeze", lambda sid: None)
 
     def fake_refresh(agent, **kw):
-        assert kw.get("preserve_prefix") is False
+        assert kw.get("preserve_prefix") is True and kw.get("release_held") is True
         agent.tools.append(_tool("ha_get_state"))
         agent.valid_tool_names.add("ha_get_state")
         return {"ha_get_state"}
@@ -312,3 +312,44 @@ def test_auto_reload_setting_defaults_false():
     from hermes_cli.config_defaults import DEFAULT_CONFIG
 
     assert DEFAULT_CONFIG["approvals"]["tools_ready_auto_reload"] is False
+
+
+def test_auto_reload_survives_a_flap_with_one_rebuild(monkeypatch, world, sessions):
+    """Through the real refresh: a reload while another gated tool's check is briefly False must not
+    drop that tool, or its flap back would be held again and cost a second rebuild."""
+    from tools import registry as registry_mod
+    from tools.toolsets import tool_selection_key
+
+    world["entries"] = [_entry("read_file", "file", None),
+                        _entry("browser_navigate", "browser", lambda: True),
+                        _entry("ha_get_state", "homeassistant", lambda: True)]
+    monkeypatch.setattr(tools_ready, "auto_reload_enabled", lambda agent: True)
+    monkeypatch.setattr(tool_snapshot, "persist_agent_tool_names", lambda agent: None)
+    rebuilds = []
+    real_refresh = tool_snapshot.refresh_agent_mcp_tools
+    monkeypatch.setattr(tool_snapshot, "refresh_agent_mcp_tools",
+                        lambda agent, **kw: rebuilds.append(kw) or real_refresh(agent, **kw))
+    agent = _agent(["read_file", "browser_navigate"], session_id="s1",
+                   _tool_snapshot_generation=registry_mod.registry._generation,
+                   _tool_snapshot_selection=tool_selection_key(None, None))
+
+    world["fresh"] = ["read_file", "ha_get_state"]  # the key is added while the browser probe blips
+    tools_ready.note_tools_ready(agent)
+    assert agent._tools_ready_loaded == ["ha_get_state"]
+    world["fresh"] = ["read_file", "browser_navigate", "ha_get_state"]  # the probe recovers
+    tools_ready.note_tools_ready(agent)
+
+    assert len(rebuilds) == 1
+    assert [t["function"]["name"] for t in agent.tools] == ["read_file", "browser_navigate", "ha_get_state"]
+
+
+def test_background_fork_never_reloads(monkeypatch, world, sessions):
+    """A background review fork shares the parent's session id and must not touch tools[] (it keeps
+    cache parity with the parent): it reports nothing and never releases the parent's pin."""
+    world["entries"] = [_entry("ha_get_state", "homeassistant", lambda: True)]
+    world["fresh"] = ["read_file", "ha_get_state"]
+    monkeypatch.setattr(tools_ready, "auto_reload_enabled", lambda agent: True)
+    monkeypatch.setattr(tool_snapshot, "release_tool_freeze", lambda sid: pytest.fail("released the pin"))
+    agent = _agent(["read_file"], session_id="s1", _skip_mcp_refresh=True)
+
+    assert tools_ready.note_tools_ready(agent) == frozenset()

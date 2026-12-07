@@ -3,12 +3,15 @@
 After a turn's reply lands, a chat whose last turn recorded held-back tools (``agent.tools_ready``)
 gets one prompt per set: Discord, Slack, Telegram and WhatsApp render the slash-confirm buttons,
 other platforms get the prompt as text with the ``/approve`` ``/always`` ``/cancel`` replies.
-Approve runs the same reload as ``/reload mcp``; Always also sets the profile's
-``approvals.tools_ready_auto_reload`` so later sets load by themselves before the turn.
+Approve reloads this chat only: it releases the chat's tools[] freeze and appends the held tools to
+its cached agent with the sent prefix kept (no MCP server restarts, no other chat touched). During a
+running turn it rebuilds nothing and the set is offered again after the reply. Always also sets the
+profile's ``approvals.tools_ready_auto_reload`` so later sets load by themselves before the turn.
 """
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from contextlib import nullcontext
 from pathlib import Path
@@ -55,10 +58,9 @@ async def offer_tools_ready(runner: Any, event: Any, *, session_key: str, sessio
             if choice == "cancel":
                 return t("gateway.tools_ready.cancelled")
             saved = _save_auto_reload(runner, event.source) if choice == "always" else False
-            result = await runner._execute_mcp_reload(event)
-            lines = [result]
-            if result.startswith(t("gateway.reload_mcp.header")):
-                lines.append(t("gateway.tools_ready.reloaded"))
+            reloaded = await asyncio.to_thread(
+                _reload_this_chat, runner, event.source, session_key, session_id, sessions)
+            lines = [t("gateway.tools_ready.reloaded" if reloaded else "gateway.tools_ready.busy")]
             if saved:
                 lines.append(t("gateway.tools_ready.always_followup"))
             return "\n\n".join(lines)
@@ -75,18 +77,41 @@ async def offer_tools_ready(runner: Any, event: Any, *, session_key: str, sessio
         logger.debug("tools-ready offer failed", exc_info=True)
 
 
-def _save_auto_reload(runner: Any, source: Any) -> bool:
-    """Persist ``approvals.tools_ready_auto_reload: true`` in the profile serving ``source`` (under
-    multiplex, inside that profile's runtime scope, as ``_execute_mcp_reload`` enters it)."""
-    from cli import save_config_value
+def _profile_scope(runner: Any, source: Any):
+    """Under multiplex, the runtime scope of the profile serving ``source`` (its config and registry)."""
     from hermes_constants import get_hermes_home_override
 
-    scope = nullcontext()
     if getattr(runner.config, "multiplex_profiles", False) and not get_hermes_home_override():
         from gateway.run import _profile_runtime_scope
-        scope = _profile_runtime_scope(Path(runner._resolve_profile_home_for_source(source)), {})
+        return _profile_runtime_scope(Path(runner._resolve_profile_home_for_source(source)), {})
+    return nullcontext()
+
+
+def _reload_this_chat(runner: Any, source: Any, session_key: str, session_id: str, sessions: Any) -> bool:
+    """Approve for one chat: release its freeze, append its held tools to its cached agent (the sent
+    prefix kept, one prompt-cache miss) and clear the keys. False while a turn runs: nothing is
+    rebuilt mid-turn and the set stays unannounced, so the next reply offers it again."""
+    from agent import tool_snapshot, tools_ready
+
+    with _profile_scope(runner, source):
+        tool_snapshot.release_tool_freeze(session_id)
+        if runner._is_session_running(session_key):
+            sessions.patch_model_config(session_id, {tools_ready.ANNOUNCED_KEY: None})
+            return False
+        agent = runner._cached_agent_for(session_key)
+        if agent is not None:
+            tool_snapshot.refresh_agent_mcp_tools(agent, quiet_mode=True, preserve_prefix=True, release_held=True)
+        tools_ready.clear_tools_ready(sessions, session_id)
+    return True
+
+
+def _save_auto_reload(runner: Any, source: Any) -> bool:
+    """Persist ``approvals.tools_ready_auto_reload: true`` in the profile serving ``source`` (under
+    multiplex, inside that profile's runtime scope)."""
+    from cli import save_config_value
+
     try:
-        with scope:
+        with _profile_scope(runner, source):
             return bool(save_config_value("approvals.tools_ready_auto_reload", True))
     except Exception as exc:
         logger.warning("Failed to persist tools_ready_auto_reload=true: %s", exc)

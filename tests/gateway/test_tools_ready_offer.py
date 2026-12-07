@@ -37,7 +37,7 @@ def _event() -> MessageEvent:
     return MessageEvent(text="hi", source=source, message_id="m1")
 
 
-def _runner(sessions, *, multiplex=False, fallback=None):
+def _runner(sessions, *, multiplex=False, fallback=None, busy=False, agents=None):
     adapter = MagicMock()
     adapter.send = AsyncMock()
     return SimpleNamespace(
@@ -47,9 +47,22 @@ def _runner(sessions, *, multiplex=False, fallback=None):
         _request_slash_confirm=AsyncMock(return_value=fallback),
         _delivery_adapter_for=lambda _source: adapter,
         _reply_metadata=lambda _event: {"thread": "t1"},
-        _execute_mcp_reload=AsyncMock(return_value="🔄 **MCP Servers Reloaded**\n"),
+        _execute_mcp_reload=AsyncMock(side_effect=AssertionError("a profile-wide MCP reload")),
+        _is_session_running=lambda _key: busy,
+        _cached_agent_for=lambda key: (agents or {}).get(key),
         _resolve_profile_home_for_source=lambda _source: "/profiles/personal",
     )
+
+
+@pytest.fixture
+def snapshot(monkeypatch):
+    """Records what the Approve path does to the tools[] freeze and to cached agents."""
+    from agent import tool_snapshot
+    calls = {"released": [], "refreshed": []}
+    monkeypatch.setattr(tool_snapshot, "release_tool_freeze", lambda sid: calls["released"].append(sid))
+    monkeypatch.setattr(tool_snapshot, "refresh_agent_mcp_tools",
+                        lambda agent, **kw: calls["refreshed"].append((agent, kw)) or set())
+    return calls
 
 
 @pytest.fixture(autouse=True)
@@ -107,17 +120,38 @@ async def test_text_fallback_sent_to_the_chat():
 
 
 @pytest.mark.asyncio
-async def test_once_releases_freeze_and_clears():
+async def test_once_reloads_only_this_chat(snapshot):
+    """Approve releases this chat's freeze and appends its held tools (prefix kept); another chat of
+    the profile and its MCP servers are untouched."""
     sessions = _Sessions({tools_ready.HELD_KEY: ["ha_get_state"]})
-    runner = _runner(sessions)
+    mine, other = object(), object()
+    runner = _runner(sessions, agents={SESSION_KEY: mine, "agent:main:telegram:dm:c2": other})
     await _offer(runner)
     reply = await _handler(runner)("once")
-    runner._execute_mcp_reload.assert_awaited_once()
-    assert "Reloaded. The new tools are available from your next message." in reply
+    assert snapshot["released"] == ["s1"]
+    assert [agent for agent, _kw in snapshot["refreshed"]] == [mine]
+    assert snapshot["refreshed"][0][1]["preserve_prefix"] is True
+    assert snapshot["refreshed"][0][1]["release_held"] is True
+    assert not sessions.config  # held and announced cleared
+    assert reply == "Reloaded. The new tools are available from your next message."
 
 
 @pytest.mark.asyncio
-async def test_always_saves_setting_in_profile_scope(monkeypatch):
+async def test_once_while_busy_waits_for_the_turn(snapshot):
+    """A tap during a running turn rebuilds nothing mid-turn; the set is offered again after it."""
+    from agent.i18n import t
+
+    sessions = _Sessions({tools_ready.HELD_KEY: ["ha_get_state"]})
+    runner = _runner(sessions, busy=True, agents={SESSION_KEY: object()})
+    await _offer(runner)
+    reply = await _handler(runner)("once")
+    assert snapshot["refreshed"] == []
+    assert sessions.config == {tools_ready.HELD_KEY: ["ha_get_state"]}  # not spent: offered again
+    assert reply == t("gateway.tools_ready.busy")
+
+
+@pytest.mark.asyncio
+async def test_always_saves_setting_in_profile_scope(monkeypatch, snapshot):
     import cli
     import gateway.run as gateway_run
 
@@ -136,7 +170,7 @@ async def test_always_saves_setting_in_profile_scope(monkeypatch):
     reply = await _handler(runner)("always")
     assert saved and saved[0][:2] == ("approvals.tools_ready_auto_reload", True)
     assert saved[0][2] == [str(__import__("pathlib").Path("/profiles/personal"))]
-    runner._execute_mcp_reload.assert_awaited_once()
+    assert snapshot["released"] == ["s1"]
     assert "tools_ready_auto_reload" in reply
 
 
@@ -146,7 +180,6 @@ async def test_cancel_keeps_announced():
     runner = _runner(sessions)
     await _offer(runner)
     reply = await _handler(runner)("cancel")
-    runner._execute_mcp_reload.assert_not_awaited()
     assert sessions.config[tools_ready.ANNOUNCED_KEY] == ["ha_get_state"]
     assert reply == "Not reloaded. The new tools wait until you reload or start a new chat."
 
