@@ -72,6 +72,8 @@ def note_tools_ready(agent: Any) -> frozenset[str]:
         agent._tools_ready_held = held
         sessions = _session_repo(agent)
         session_id = getattr(agent, "session_id", None)
+        if held and auto_reload_enabled(agent):
+            return _auto_reload(agent, held, sessions, session_id)
         if sessions is not None and session_id:
             current = sorted(held)
             if held_names(sessions, session_id) != current:
@@ -108,3 +110,35 @@ def release_for_reload(sessions: Any, session_id: str, *, busy: bool) -> None:
     tool_snapshot.release_tool_freeze(session_id)
     if not busy and sessions is not None:
         clear_tools_ready(sessions, session_id)
+
+
+def auto_reload_enabled(agent: Any) -> bool:
+    """The profile's ``approvals.tools_ready_auto_reload`` (set by the offer's "Always" button)."""
+    from agent.system_prompt import _agent_home
+    from hermes_cli.config import load_config_readonly
+    from hermes_constants import reset_hermes_home_override, set_hermes_home_override
+
+    home = _agent_home(agent)
+    token = set_hermes_home_override(str(home)) if home else None
+    try:
+        approvals = (load_config_readonly() or {}).get("approvals") or {}
+    finally:
+        if token is not None:
+            reset_hermes_home_override(token)
+    return approvals.get("tools_ready_auto_reload") is True
+
+
+def _auto_reload(agent: Any, held: frozenset[str], sessions: Any, session_id: Any) -> frozenset[str]:
+    """Opted-in reload before the turn: release the freeze, rebuild the tool array without prefix
+    preservation (one cache miss), clear the keys, and leave the loaded names for the surfaces."""
+    from agent import tool_snapshot
+
+    if session_id:
+        tool_snapshot.release_tool_freeze(session_id)
+    tool_snapshot.refresh_agent_mcp_tools(agent, quiet_mode=True, preserve_prefix=False)
+    loaded = sorted(n for n in held if n in (getattr(agent, "valid_tool_names", None) or ()))
+    agent._tools_ready_loaded = loaded
+    agent._tools_ready_held = held - set(loaded)
+    if sessions is not None and session_id:
+        clear_tools_ready(sessions, session_id)
+    return agent._tools_ready_held

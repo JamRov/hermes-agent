@@ -195,3 +195,42 @@ def test_reload_busy_keeps_notice(monkeypatch, sessions):
     tools_ready.release_for_reload(sessions, "s1", busy=True)
 
     assert sessions.config == {"tools_ready_held": ["a"]}
+
+
+def test_auto_reload_adds_tools_before_turn(monkeypatch, sessions):
+    _hold(monkeypatch, {"ha_get_state"})
+    monkeypatch.setattr(tools_ready, "auto_reload_enabled", lambda agent: True)
+    monkeypatch.setattr(tool_snapshot, "release_tool_freeze", lambda sid: None)
+
+    def fake_refresh(agent, **kw):
+        assert kw.get("preserve_prefix") is False
+        agent.valid_tool_names.add("ha_get_state")
+        return {"ha_get_state"}
+
+    monkeypatch.setattr(tool_snapshot, "refresh_agent_mcp_tools", fake_refresh)
+    agent = _agent(["read_file"], session_id="s1")
+
+    tools_ready.note_tools_ready(agent)
+
+    assert "ha_get_state" in agent.valid_tool_names
+    assert agent._tools_ready_loaded == ["ha_get_state"]
+    assert sessions.config == {}
+
+
+def test_auto_reload_off_by_default(monkeypatch, sessions):
+    _hold(monkeypatch, {"ha_get_state"})
+    monkeypatch.setattr(tools_ready, "auto_reload_enabled", lambda agent: False)
+    agent = _agent(["read_file"], session_id="s1")
+    before = list(agent.tools)
+
+    tools_ready.note_tools_ready(agent)
+
+    assert agent.tools == before
+    assert not getattr(agent, "_tools_ready_loaded", None)
+    assert sessions.config == {"tools_ready_held": ["ha_get_state"]}
+
+
+def test_auto_reload_setting_defaults_false():
+    from hermes_cli.config_defaults import DEFAULT_CONFIG
+
+    assert DEFAULT_CONFIG["approvals"]["tools_ready_auto_reload"] is False
