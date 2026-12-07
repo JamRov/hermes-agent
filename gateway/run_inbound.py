@@ -526,6 +526,9 @@ class GatewayInboundMixin(
     }
     # Free-text spellings: ``approval.inputs.confirm_*`` comma-lists (English ∪ active language).
     _SLASH_CONFIRM_TEXT_INPUT_KEYS = (("confirm_once", "once"), ("confirm_always", "always"), ("confirm_cancel", "cancel"))
+    # Prompts the user never asked for (they land under the bot's reply): a plain "yes" there answers
+    # the reply, so only the commands and buttons resolve them.
+    _SLASH_CONFIRM_COMMANDS_ONLY = frozenset({"tools_ready"})
 
     def _slash_confirm_text_choices(self) -> dict[str, str]:
         choices: dict[str, str] = {}
@@ -550,10 +553,9 @@ class GatewayInboundMixin(
         # prefix (typed `/` is blocked in Slack threads) and adapters only rewrite
         # `!<known-command>` — confirm keywords aren't commands, so the `!` survives to here.
         _norm_reply = (event.text or "").strip().lstrip("!/").lower()
-        _confirm_choice = (
-            self._SLASH_CONFIRM_CMD_CHOICES.get(event.get_command())
-            or self._slash_confirm_text_choices().get(_norm_reply)
-        )
+        _confirm_choice = self._SLASH_CONFIRM_CMD_CHOICES.get(event.get_command())
+        if _confirm_choice is None and _pending_confirm.get("command") not in self._SLASH_CONFIRM_COMMANDS_ONLY:
+            _confirm_choice = self._slash_confirm_text_choices().get(_norm_reply)
         if _confirm_choice is not None:
             if _refusal := self._refused_slash_confirm(event, _quick_key, _pending_confirm.get("confirm_id") or ""):
                 return _refusal  # left pending for its requester
