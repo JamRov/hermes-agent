@@ -462,12 +462,6 @@ class GatewayTurnMixin(GatewayBackgroundMixin, GatewayTurnPrepareMixin, GatewayT
             old_servers = visible_mcp_server_names(reload_scope)
             await self._run_in_executor_with_context(lambda: shutdown_mcp_servers(scope=reload_scope))
             reprobe_tool_availability()
-            with suppress(Exception):  # the requesting chat's freeze: held tools join it (per-turn agents too)
-                from agent.tools_ready import release_for_reload
-                _reload_key = self._session_key_for_source(event.source)
-                _reload_entry = await self.async_session_store.get_or_create_session(event.source)
-                _reload_store = self._persistence_for_key(_reload_key)
-                release_for_reload(getattr(_reload_store, "sessions", None), _reload_entry.session_id, busy=False)
             from tools.mcp.auth import suppress_interactive_oauth
             with suppress_interactive_oauth():
                 await self._run_in_executor_with_context(retry_mcp_connections_now)

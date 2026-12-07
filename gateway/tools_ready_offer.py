@@ -77,6 +77,21 @@ async def offer_tools_ready(runner: Any, event: Any, *, session_key: str, sessio
         logger.debug("tools-ready offer failed", exc_info=True)
 
 
+async def release_chat_freeze(runner: Any, event: Any) -> None:
+    """Before a ``/reload mcp``: release the requesting chat's tools[] freeze and clear its
+    tools-ready keys, so tools held back join it (a per-turn agent too). Never breaks the reload."""
+    from agent.tools_ready import release_for_reload
+
+    try:
+        session_key = runner._session_key_for_source(event.source)
+        entry = await runner.async_session_store.get_or_create_session(event.source)
+        sessions = getattr(runner._persistence_for_key(session_key), "sessions", None)
+        with _profile_scope(runner, event.source):
+            release_for_reload(sessions, entry.session_id, busy=False)
+    except Exception:
+        logger.debug("tools freeze release before /reload mcp failed", exc_info=True)
+
+
 def _profile_scope(runner: Any, source: Any):
     """Under multiplex, the runtime scope of the profile serving ``source`` (its config and registry)."""
     from hermes_constants import get_hermes_home_override
@@ -114,5 +129,5 @@ def _save_auto_reload(runner: Any, source: Any) -> bool:
         with _profile_scope(runner, source):
             return bool(save_config_value("approvals.tools_ready_auto_reload", True))
     except Exception as exc:
-        logger.warning("Failed to persist tools_ready_auto_reload=true: %s", exc)
+        logger.warning("Failed to persist tools_ready_auto_reload=true: %s", exc, exc_info=True)
         return False

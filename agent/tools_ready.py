@@ -163,17 +163,16 @@ def release_for_reload(sessions: Any, session_id: str, *, busy: bool) -> None:
 
 def auto_reload_enabled(agent: Any) -> bool:
     """The profile's ``approvals.tools_ready_auto_reload`` (set by the offer's "Always" button)."""
+    from contextlib import nullcontext
+
+    from agent.runtime_scope import bind_profile_scope, owns_bound_scope
     from agent.system_prompt import _agent_home
     from hermes_cli.config import load_config_readonly
-    from hermes_constants import reset_hermes_home_override, set_hermes_home_override
 
-    home = _agent_home(agent)
-    token = set_hermes_home_override(str(home)) if home else None
-    try:
+    home = _agent_home(agent)  # read only when tools are held, so a bind here is rare
+    unbound = home is not None and not owns_bound_scope(home)
+    with bind_profile_scope(home, hydrate_secrets=False) if unbound else nullcontext():
         approvals = (load_config_readonly() or {}).get("approvals") or {}
-    finally:
-        if token is not None:
-            reset_hermes_home_override(token)
     return approvals.get("tools_ready_auto_reload") is True
 
 

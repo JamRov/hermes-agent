@@ -1548,6 +1548,7 @@ def _tools_ready_info(agent) -> dict:
         field = tr.tools_ready_field(sessions, getattr(agent, "session_id", None))
         return {"tools_ready": tr.with_loaded(field, agent)}
     except Exception:
+        logger.debug("tools_ready for session.info unavailable", exc_info=True)
         return {}
 
 

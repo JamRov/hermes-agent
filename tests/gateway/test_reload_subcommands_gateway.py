@@ -61,3 +61,24 @@ def test_a_member_allowed_reload_answers_the_reload_mcp_confirm(monkeypatch):
         runner._execute_mcp_reload.assert_awaited_once()
     finally:
         slash_confirm._pending.clear()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("confirm", [False, True])
+async def test_chat_reload_mcp_releases_this_chats_tool_freeze_first(monkeypatch, confirm):
+    """/reload mcp brings tools whose check passed mid-chat (held by the tools[] freeze) into this
+    chat, a per-turn agent included: the chat's freeze is released before the reload runs."""
+    from gateway import tools_ready_offer
+
+    order = []
+    runner = _make_runner()
+    runner._read_user_config = lambda: {"approvals": {"mcp_reload_confirm": confirm}}
+    runner._execute_mcp_reload = AsyncMock(side_effect=lambda _event: order.append("reload") or "reloaded")
+    monkeypatch.setattr(tools_ready_offer, "release_chat_freeze",
+                        AsyncMock(side_effect=lambda _runner, _event: order.append("release")))
+    runner._request_slash_confirm = AsyncMock(return_value="asked")
+    result = await runner._handle_reload_mcp_command(_make_event("/reload mcp"))
+    if confirm:
+        await runner._request_slash_confirm.await_args.kwargs["handler"]("once")
+    assert order == ["release", "reload"]
+    assert result == ("asked" if confirm else "reloaded")

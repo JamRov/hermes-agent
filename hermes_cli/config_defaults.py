@@ -1635,11 +1635,8 @@ DEFAULT_CONFIG: dict[str, Any] = {
         # Who may answer a chat approval/slash confirm/clarify: ["*"] any admitted member; [] requester + admins (+ ids).
         "approvers": ["*"],
         "approvers_only": False,  # opt-in: exec approvals need a listed approver/admin, never just the requester (peer bot)
-        # /reload mcp confirms before rebuilding the MCP tool set (it invalidates the prompt cache). "Always Approve" → false.
-        "mcp_reload_confirm": True,
-        # New tools ready for a running chat (a check_fn flipped): offer a reload (false) or reload at the
-        # start of the next turn without asking (true). The offer's "Always" button sets it.
-        "tools_ready_auto_reload": False,
+        "mcp_reload_confirm": True,  # /reload mcp confirms before rebuilding the MCP tool set (it invalidates the prompt cache). "Always Approve" → false.
+        "tools_ready_auto_reload": False,  # new tools for a running chat: offer a reload, or (true, "Always") reload unasked
         # /clear, /new, /reset, /undo confirm before discarding state (Approve Once / Always Approve / Cancel via
         # approval.slash_confirm; native buttons on Telegram/Discord/Slack). "Always Approve" → false; HERMES_TUI_NO_CONFIRM=1 skips the TUI modal.
         "destructive_slash_confirm": True,

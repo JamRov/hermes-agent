@@ -2,6 +2,7 @@ import type { ToolsReadyInfo } from '@hermes/shared'
 
 import { translateNow } from '@/i18n'
 import { announceMcpReload, reloadMcp } from '@/lib/mcp-reload'
+import { $gateway } from '@/store/gateway'
 import { dismissNotification, notify } from '@/store/notifications'
 import { $activeSessionId } from '@/store/session'
 
@@ -67,4 +68,17 @@ export function showToolsReady(gateway: Gateway, sessionId: string, info: null |
     message: translateNow('promptNotices.toolsReady', toolsets, tools.length),
     persistent: true
   })
+}
+
+/** A session.info for the active chat: show or clear its notice when the event reports the field. */
+export function offerToolsReadyFromInfo(
+  isActiveEvent: boolean,
+  sessionId: null | string | undefined,
+  payload: undefined | { tools_ready?: null | ToolsReadyInfo }
+): void {
+  const gateway = $gateway.get()
+
+  if (isActiveEvent && sessionId && gateway && payload && 'tools_ready' in payload) {
+    showToolsReady(gateway, sessionId, payload.tools_ready ?? null)
+  }
 }

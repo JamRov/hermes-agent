@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { $gateway } from '@/store/gateway'
 import { $activeSessionId } from '@/store/session'
 
-import { showToolsReady } from './tools-ready'
+import { offerToolsReadyFromInfo, showToolsReady } from './tools-ready'
 
 const mocks = vi.hoisted(() => ({
   announceMcpReload: vi.fn(),
@@ -91,5 +92,16 @@ describe('the New tools ready notice', () => {
     showToolsReady(gateway, 'b1', ha)
 
     expect(mocks.notify).toHaveBeenCalledTimes(2)
+  })
+
+  it('a session.info offers only for the active chat and only when it reports the field', () => {
+    $gateway.set(gateway as never)
+    $activeSessionId.set('c1')
+    offerToolsReadyFromInfo(false, 'c1', { tools_ready: ha })
+    offerToolsReadyFromInfo(true, 'c1', {})
+    expect(mocks.notify).not.toHaveBeenCalled()
+
+    offerToolsReadyFromInfo(true, 'c1', { tools_ready: ha })
+    expect(mocks.notify).toHaveBeenCalledTimes(1)
   })
 })
