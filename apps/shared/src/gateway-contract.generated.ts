@@ -552,6 +552,7 @@ export interface SessionLiveInfo {
   approval_mode?: string
   tools?: Record<string, string[]>
   skills?: Record<string, string[]>
+  tools_ready?: ToolsReadyInfo | null
   cwd?: string
   branch?: string | null
   project?: ProjectRef | null
@@ -572,6 +573,13 @@ export interface SessionLiveInfo {
   system_prompt?: string | null
   credential_warning?: string | null
   lazy?: boolean | null
+  [key: string]: unknown
+}
+/** ``tui_gateway/server.py::_tools_ready_info``: the ``tools_ready`` field of ``session.info``. */
+export interface ToolsReadyInfo {
+  tools?: string[]
+  toolsets?: string[]
+  auto_loaded?: string[]
   [key: string]: unknown
 }
 /** ``tui_gateway/server.py::_project_info_for_cwd``. */
@@ -3601,6 +3609,7 @@ export interface SessionCwdSetResult {
   approval_mode?: string
   tools?: Record<string, string[]>
   skills?: Record<string, string[]>
+  tools_ready?: ToolsReadyInfo | null
   cwd?: string
   branch?: string | null
   project?: ProjectRef | null
@@ -5038,6 +5047,7 @@ export interface CanonicalSessionInfo {
   api_mode?: string | null
   tool_count?: number | null
   credential_hint?: string | null
+  tools_ready?: ToolsReadyInfo | null
   config_warning?: string | null
   [key: string]: unknown
 }
@@ -5468,6 +5478,7 @@ export interface CanonicalSnapshotInfo {
   api_mode?: string | null
   tool_count?: number | null
   credential_hint?: string | null
+  tools_ready?: ToolsReadyInfo | null
   config_warning?: string | null
 }
 export interface CanonicalResumeParams {

@@ -11052,6 +11052,17 @@
             "default": null,
             "title": "Credential Hint"
           },
+          "tools_ready": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ToolsReadyInfo"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
           "config_warning": {
             "anyOf": [
               {
@@ -11995,6 +12006,17 @@
             ],
             "default": null,
             "title": "Credential Hint"
+          },
+          "tools_ready": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ToolsReadyInfo"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
           },
           "config_warning": {
             "anyOf": [
@@ -40137,6 +40159,17 @@
             "title": "Skills",
             "type": "object"
           },
+          "tools_ready": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ToolsReadyInfo"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
           "cwd": {
             "default": "",
             "title": "Cwd",
@@ -41156,6 +41189,17 @@
             },
             "title": "Skills",
             "type": "object"
+          },
+          "tools_ready": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ToolsReadyInfo"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
           },
           "cwd": {
             "default": "",
@@ -48758,6 +48802,35 @@
           "unknown"
         ],
         "title": "ToolsConfigureResult",
+        "type": "object"
+      },
+      "ToolsReadyInfo": {
+        "additionalProperties": true,
+        "description": "``tui_gateway/server.py::_tools_ready_info``: the ``tools_ready`` field of ``session.info``.",
+        "properties": {
+          "tools": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tools",
+            "type": "array"
+          },
+          "toolsets": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Toolsets",
+            "type": "array"
+          },
+          "auto_loaded": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Auto Loaded",
+            "type": "array"
+          }
+        },
+        "title": "ToolsReadyInfo",
         "type": "object"
       },
       "ToolsShowResult": {
