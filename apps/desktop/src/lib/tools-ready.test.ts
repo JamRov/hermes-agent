@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { $activeSessionId } from '@/store/session'
+
 import { showToolsReady } from './tools-ready'
 
 const mocks = vi.hoisted(() => ({
@@ -76,5 +78,18 @@ describe('the New tools ready notice', () => {
     const input = mocks.notify.mock.calls[0][0]
     expect(input.message).toBe('Loaded new tools: homeassistant')
     expect(input.action).toBeUndefined()
+  })
+
+  it('leaves with its chat and comes back with it', () => {
+    $activeSessionId.set('b1')
+    showToolsReady(gateway, 'b1', ha)
+    $activeSessionId.set('b2')
+
+    expect(mocks.dismissNotification).toHaveBeenCalledWith('tools-ready-b1')
+
+    $activeSessionId.set('b1')
+    showToolsReady(gateway, 'b1', ha)
+
+    expect(mocks.notify).toHaveBeenCalledTimes(2)
   })
 })

@@ -3,6 +3,7 @@ import type { ToolsReadyInfo } from '@hermes/shared'
 import { translateNow } from '@/i18n'
 import { announceMcpReload, reloadMcp } from '@/lib/mcp-reload'
 import { dismissNotification, notify } from '@/store/notifications'
+import { $activeSessionId } from '@/store/session'
 
 type Gateway = Parameters<typeof reloadMcp>[0]
 
@@ -12,6 +13,17 @@ type Gateway = Parameters<typeof reloadMcp>[0]
 const shown = new Map<string, string>()
 
 const noticeId = (sessionId: string) => `tools-ready-${sessionId}`
+
+// The notice speaks for "this chat": it leaves when another chat becomes active, and the chat's next
+// session.info (on return, or its next turn) shows it again.
+$activeSessionId.listen(active => {
+  for (const sessionId of [...shown.keys()]) {
+    if (sessionId !== active) {
+      shown.delete(sessionId)
+      dismissNotification(noticeId(sessionId))
+    }
+  }
+})
 
 /** The "New tools ready" notice for a chat whose tools[] holds back tools that became usable, with a
  *  Reload that releases them; or, after an opted-in automatic reload, a note naming what was loaded.
