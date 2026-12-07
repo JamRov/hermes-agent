@@ -39,3 +39,61 @@ def toolsets_for(names: Iterable[str]) -> list[str]:
     from tools.registry import registry
 
     return sorted({ts for ts in (registry.get_toolset_for_tool(n) for n in names) if ts})
+
+
+# Session model_config keys. ``held``: what the last turn found held back (state the surfaces read).
+# ``announced``: what a messaging offer already named, kept until a reload clears it, so a probe that
+# blinks off and on never re-offers the same tools.
+HELD_KEY = "tools_ready_held"
+ANNOUNCED_KEY = "tools_ready_announced"
+
+
+def _session_repo(agent: Any) -> Any:
+    """The agent's persistence sessions repository, or None (no store: nothing is recorded)."""
+    from agent.agent_init_session import agent_interface
+
+    store = agent_interface(agent)
+    return None if store is None else store.sessions
+
+
+def held_names(sessions: Any, session_id: str) -> list[str]:
+    """The held-back ready tools the session's last turn recorded."""
+    return list(sessions.get_model_config_value(session_id, HELD_KEY, None) or [])
+
+
+def note_tools_ready(agent: Any) -> frozenset[str]:
+    """Per-turn: find the ready-but-held tools, record them on the session row when they changed,
+    and keep them on the agent as ``_tools_ready_held``. Never raises: a failure leaves the
+    session as it was and returns an empty set."""
+    import logging
+
+    try:
+        held = ready_but_held(agent)
+        agent._tools_ready_held = held
+        sessions = _session_repo(agent)
+        session_id = getattr(agent, "session_id", None)
+        if sessions is not None and session_id:
+            current = sorted(held)
+            if held_names(sessions, session_id) != current:
+                sessions.patch_model_config(session_id, {HELD_KEY: current or None})
+        return held
+    except Exception:
+        logging.getLogger(__name__).debug("tools-ready check skipped", exc_info=True)
+        agent._tools_ready_held = frozenset()
+        return frozenset()
+
+
+def take_offer(sessions: Any, session_id: str) -> list[str] | None:
+    """The held list to offer, once: when it holds a name no earlier offer named, record the union
+    as announced and return the full held list; otherwise None."""
+    held = held_names(sessions, session_id)
+    announced = set(sessions.get_model_config_value(session_id, ANNOUNCED_KEY, None) or [])
+    if not set(held) - announced:
+        return None
+    sessions.patch_model_config(session_id, {ANNOUNCED_KEY: sorted(announced | set(held))})
+    return held
+
+
+def clear_tools_ready(sessions: Any, session_id: str) -> None:
+    """After a reload: the session has the tools, so neither key applies any more."""
+    sessions.patch_model_config(session_id, {HELD_KEY: None, ANNOUNCED_KEY: None})

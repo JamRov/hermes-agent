@@ -1277,6 +1277,8 @@ def build_turn_context(
         agent._emit_pending_fallback_notice()
     _publish_runtime_main(agent)
     _refresh_mcp_tools_between_turns(agent)
+    from agent.tools_ready import note_tools_ready
+    note_tools_ready(agent)  # tools the freeze holds back although usable now: offered for a reload
 
     if isinstance(user_message, str):
         user_message = sanitize_surrogates(user_message)
