@@ -52,3 +52,10 @@ def test_session_info_reports_auto_loaded_once(repo):
     first = server._session_info(agent, {"session_key": "s1"})
     assert first["tools_ready"] == {"tools": [], "toolsets": ["ha"], "auto_loaded": ["ha_get_state"]}
     assert server._session_info(agent, {"session_key": "s1"})["tools_ready"] is None
+
+
+def test_session_info_omits_the_field_when_the_read_fails(repo, monkeypatch):
+    def boom(*_a, **_k):
+        raise RuntimeError("store gone")
+    monkeypatch.setattr(tools_ready, "held_names", boom)
+    assert "tools_ready" not in server._session_info(_agent(), {"session_key": "s1"})

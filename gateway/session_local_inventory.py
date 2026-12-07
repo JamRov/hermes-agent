@@ -254,6 +254,10 @@ def publish_settled_info(turn, agent) -> None:
                     logger.debug("one-turn agent cache drop failed", exc_info=True)
         ref = SessionRef(authority.profile_id, session_id)
         info = {**agent_inventory(agent), **local_session_info(authority, ref)}
+        with contextlib.suppress(Exception):
+            from agent.tools_ready import with_loaded
+            if (ready := with_loaded(info.get("tools_ready"), agent)) is not None:
+                info["tools_ready"] = ready
         if one_turn and live is not None:
             try:
                 runner = getattr(authority, "runner", None) or turn._runner

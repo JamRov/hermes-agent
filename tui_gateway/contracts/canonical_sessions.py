@@ -7,7 +7,7 @@ from typing import Literal
 from pydantic import Field, RootModel
 
 from .base import JsonValue, Params, Result
-from .common import CanonicalClientIdentity, ProfileParams, TranscriptMessage
+from .common import CanonicalClientIdentity, ProfileParams, ToolsReadyInfo, TranscriptMessage
 from .connectors_operation import ConnectionRequestPayload
 from .sessions import OpenRequestEntry, TodoState
 from .canonical import (AdmissionStatus, CanonicalClientLabel, CanonicalSessionRef, PromptResponseResult,
@@ -146,6 +146,7 @@ class CanonicalSnapshotInfo(SessionInventoryFields):
     api_mode: str | None = None
     tool_count: int | None = None
     credential_hint: str | None = None
+    tools_ready: ToolsReadyInfo | None = None
     # ``session.info``'s session-start notice: ``session.create`` returns the same projection.
     config_warning: str | None = None
 

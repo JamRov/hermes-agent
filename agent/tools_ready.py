@@ -112,6 +112,27 @@ def note_tools_ready(agent: Any) -> frozenset[str]:
         return frozenset()
 
 
+def tools_ready_field(sessions: Any, session_id: Any, loaded: Iterable[str] = ()) -> dict | None:
+    """``session.info``'s ``tools_ready``: the held tools the session row records, plus the ones an
+    opted-in auto reload just added. None when there is neither (a full snapshot: the notice clears).
+    Raises when the store cannot be read; callers then leave the key out (no news)."""
+    held = held_names(sessions, session_id) if sessions is not None and session_id else []
+    loaded = sorted(loaded)
+    if not held and not loaded:
+        return None
+    return {"tools": sorted(held), "toolsets": toolsets_for([*held, *loaded]), "auto_loaded": loaded}
+
+
+def with_loaded(field: dict | None, agent: Any) -> dict | None:
+    """Add to ``field`` the tools the agent's auto reload loaded, consuming them (reported once)."""
+    loaded = list(getattr(agent, "_tools_ready_loaded", None) or [])
+    if not loaded:
+        return field
+    agent._tools_ready_loaded = None
+    held = list((field or {}).get("tools") or [])
+    return {"tools": held, "toolsets": toolsets_for([*held, *loaded]), "auto_loaded": sorted(loaded)}
+
+
 def take_offer(sessions: Any, session_id: str) -> list[str] | None:
     """The held list to offer, once: when it holds a name no earlier offer named, record the union
     as announced and return the full held list; otherwise None."""

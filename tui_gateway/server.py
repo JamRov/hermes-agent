@@ -1529,29 +1529,23 @@ def _session_info(agent, session: dict | None = None) -> dict:
         info["update_command"] = recommended_update_command()
     if live_agent and (warn := _probe_credentials(agent)):
         info["credential_warning"] = warn
-    info["tools_ready"] = tools_ready
+    info.update(tools_ready)
     return info
 
 
-def _tools_ready_info(agent) -> dict | None:
-    """The tools this chat holds back although they are ready, for the Desktop's reload notice, and
-    the ones an opted-in auto reload just added (reported once). None when there is neither."""
+def _tools_ready_info(agent) -> dict:
+    """``{"tools_ready": ...}`` for ``session.info``: the tools this chat holds back although they are
+    ready (the Desktop's reload notice) and the ones an opted-in auto reload just added (reported
+    once). Empty when unreadable: no key is no news, so a viewer keeps what it shows."""
     if agent is None:
-        return None
+        return {}
     try:
         from agent import tools_ready as tr
 
-        sessions = tr._session_repo(agent)
-        sid = getattr(agent, "session_id", None)
-        held = tr.held_names(sessions, sid) if sessions is not None and sid else []
-        loaded = list(getattr(agent, "_tools_ready_loaded", None) or [])
-        if loaded:
-            agent._tools_ready_loaded = None
-        if not held and not loaded:
-            return None
-        return {"tools": sorted(held), "toolsets": tr.toolsets_for([*held, *loaded]), "auto_loaded": sorted(loaded)}
+        field = tr.tools_ready_field(tr._session_repo(agent), getattr(agent, "session_id", None))
+        return {"tools_ready": tr.with_loaded(field, agent)}
     except Exception:
-        return None
+        return {}
 
 
 def _tool_ctx(name: str, args: dict) -> str:

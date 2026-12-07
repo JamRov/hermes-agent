@@ -372,6 +372,9 @@ async def reload_mcp(connection, ref, params):
     runner = connection.authority.runner
     multiplex = bool(getattr(runner.config, 'multiplex_profiles', False))
     sid = getattr(ref, 'session_id', None)
+    if sid:  # the stored row the agent's freeze pin and tools-ready keys are filed under
+        from gateway.session_local import stored_session_id
+        sid = stored_session_id(connection.authority, sid)
     if sid:  # tools the freeze held back (a check_fn that flipped) join this chat: a user's reload
         await asyncio.to_thread(_release_session_tools, Path(connection.authority.profile_id), sid)
     runner._mcp_reload_refresh_cached_agents(multiplex, served_profile_name(connection.authority.profile_id))
