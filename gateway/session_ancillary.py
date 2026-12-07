@@ -5,6 +5,7 @@ and ``process.kill`` stop only processes ``process.list`` projects for the sessi
 reconciles only the requesting profile's MCP servers; ``file.attach`` stages for one owned session.
 """
 import asyncio
+from contextlib import suppress
 from functools import partial
 from pathlib import Path
 import sys
@@ -370,8 +371,16 @@ async def reload_mcp(connection, ref, params):
     from gateway.session_authorities import served_profile_name
     runner = connection.authority.runner
     multiplex = bool(getattr(runner.config, 'multiplex_profiles', False))
+    sid = getattr(ref, 'session_id', None)
+    if sid:  # tools the freeze held back (a check_fn that flipped) join this chat: a user's reload
+        await asyncio.to_thread(_release_session_tools, Path(connection.authority.profile_id), sid)
     runner._mcp_reload_refresh_cached_agents(multiplex, served_profile_name(connection.authority.profile_id))
     session = await _commit_session_mcp(connection, ref, params)
+    if sid and session != 'busy':  # a deferred reload keeps the tools-ready notice up
+        from agent.tools_ready import clear_tools_ready
+        from gateway.session_persistence import authority_persistence
+        with suppress(Exception):
+            await asyncio.to_thread(clear_tools_ready, authority_persistence(connection.authority).sessions, sid)
     held_rev = await _held_mcp_rev(connection, ref) if params.get('rev') else ''
     # Refuse only a reload whose own work did not take effect: a call that names the revision the session
     # already holds has nothing left to load, and refusing it leaves a client that acknowledges on
@@ -404,6 +413,15 @@ async def _held_mcp_rev(connection, ref):
     from gateway.session_policy import policy_for_source
     policy = policy_for_source(connection.authority.runner, live.source)
     return await asyncio.to_thread(_mcp_revision_in_scope, Path(connection.authority.profile_id), policy)
+
+
+def _release_session_tools(home, sid):
+    """``release_tool_freeze`` inside the profile's runtime scope: the pin bookkeeping is keyed by the
+    profile home the turn ran under."""
+    from agent.tool_snapshot import release_tool_freeze
+    from gateway.run import _profile_runtime_scope
+    with _profile_runtime_scope(home):
+        release_tool_freeze(sid)
 
 
 def _mcp_revision_in_scope(home, policy):

@@ -204,6 +204,16 @@ def reprobe_tool_availability() -> None:
     _clear_tool_defs_cache()
 
 
+def release_tool_freeze(session_id) -> None:
+    """A user's reload of one session's tools: forget that this process pinned the session, so the next
+    pin restore (a per-turn gateway agent) appends tools whose ``check_fn`` flipped instead of holding
+    them (``_pin_restore_held``), and drop the cached verdicts so they are probed fresh. The next turn
+    re-pins through ``persist_agent_tool_names``. One prompt-cache miss, as for ``/reload mcp``."""
+    with _agent_tools_lock:
+        _PINNED_SNAPSHOTS.pop(_pinned_snapshot_key(session_id), None)
+    reprobe_tool_availability()
+
+
 def tool_pin_version() -> str:
     """The code identity a tools[] pin was built by (checkout/build sha, else the release version).
     Cached per process: an updated checkout only reaches a process through a restart."""

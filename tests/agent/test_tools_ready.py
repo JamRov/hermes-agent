@@ -175,3 +175,23 @@ def test_note_never_raises(monkeypatch, sessions):
     monkeypatch.setattr(sessions, "patch_model_config", boom)
 
     assert tools_ready.note_tools_ready(_agent(["read_file"], session_id="s1")) == frozenset()
+
+
+def test_reload_releases_freeze_and_clears_tools_ready(monkeypatch, sessions):
+    released = []
+    monkeypatch.setattr(tool_snapshot, "release_tool_freeze", lambda sid: released.append(sid))
+    sessions.config.update(tools_ready_held=["a"], tools_ready_announced=["a"])
+
+    tools_ready.release_for_reload(sessions, "s1", busy=False)
+
+    assert released == ["s1"]
+    assert sessions.config == {}
+
+
+def test_reload_busy_keeps_notice(monkeypatch, sessions):
+    monkeypatch.setattr(tool_snapshot, "release_tool_freeze", lambda sid: None)
+    sessions.config.update(tools_ready_held=["a"])
+
+    tools_ready.release_for_reload(sessions, "s1", busy=True)
+
+    assert sessions.config == {"tools_ready_held": ["a"]}

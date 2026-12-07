@@ -622,3 +622,26 @@ def test_snapshot_rebuild_never_grants_message_agent_to_unauthorized_sessions(
         assert _message_agent_schema_count(agent) == 0
         assert "message_agent" not in agent.valid_tool_names
         _assert_tool_snapshot_coherent(agent)
+
+
+def test_release_tool_freeze_lets_pin_restore_add_held_tool(monkeypatch):
+    """The reload hatch for a per-turn agent: after release, a same-process pin restore no longer
+    treats the session as pinned here, so a tool whose check_fn flipped is appended."""
+    from tools import registry as registry_mod
+    from tools.toolsets import tool_selection_key
+
+    agent = _agent(["read_file"])
+    agent.session_id = "s-release"
+    agent._tool_snapshot_generation = registry_mod.registry._generation
+    agent._tool_snapshot_selection = tool_selection_key(None, None)
+    _mcp_agent._record_pinned_snapshot(agent, "s-release")
+    reprobed = []
+    monkeypatch.setattr(_mcp_agent, "reprobe_tool_availability", lambda: reprobed.append(True))
+
+    pinned_here, held = _mcp_agent._pin_restore_held(agent, {"read_file", "ha_get_state"})
+    assert pinned_here and "ha_get_state" in held
+
+    _mcp_agent.release_tool_freeze("s-release")
+
+    assert _mcp_agent._pin_restore_held(agent, {"read_file", "ha_get_state"}) == (False, frozenset())
+    assert reprobed == [True]

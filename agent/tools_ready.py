@@ -97,3 +97,14 @@ def take_offer(sessions: Any, session_id: str) -> list[str] | None:
 def clear_tools_ready(sessions: Any, session_id: str) -> None:
     """After a reload: the session has the tools, so neither key applies any more."""
     sessions.patch_model_config(session_id, {HELD_KEY: None, ANNOUNCED_KEY: None})
+
+
+def release_for_reload(sessions: Any, session_id: str, *, busy: bool) -> None:
+    """A reload asked for this session: release its tools[] freeze, and, unless the reload was
+    deferred because a turn is running (``busy``), clear the tools-ready keys. A deferred reload
+    keeps them, so the notice stays up until the tools really arrive."""
+    from agent import tool_snapshot
+
+    tool_snapshot.release_tool_freeze(session_id)
+    if not busy and sessions is not None:
+        clear_tools_ready(sessions, session_id)
