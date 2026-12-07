@@ -42,6 +42,12 @@ approval:
     second_one: "{count} secondo"
     second_other: "{count} secondi"
 gateway:
+  tools_ready:
+    title: "New tools ready"
+    prompt: "{toolsets} ({n} tools) are ready for this chat. Reload to use them.\n\n• **Approve Once**: reload now\n• **Always**: reload now, and load new tools by themselves from now on\n• **Cancel**: keep this chat's tools as they are\n\n_Text fallback: reply `/approve`, `/always`, or `/cancel`._"
+    reloaded: "Reloaded. The new tools are available from your next message."
+    always_followup: "ℹ️ New tools now load by themselves at the start of your next message. Turn this off with `approvals.tools_ready_auto_reload: false` in config.yaml."
+    cancelled: "Not reloaded. The new tools wait until you reload or start a new chat."
   approval_expired: "⚠️ Approvazione scaduta (l'agente non è più in attesa). Chiedi all'agente di riprovare."
   draining: "⏳ Attendo il completamento di {count} agente/i attivo/i prima di riavviare..."
   goal_cleared: "✓ Obiettivo cancellato."
