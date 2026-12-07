@@ -59,3 +59,8 @@ def test_session_info_omits_the_field_when_the_read_fails(repo, monkeypatch):
         raise RuntimeError("store gone")
     monkeypatch.setattr(tools_ready, "held_names", boom)
     assert "tools_ready" not in server._session_info(_agent(), {"session_key": "s1"})
+
+
+def test_session_info_without_a_store_is_no_news(monkeypatch):
+    monkeypatch.setattr(tools_ready, "_session_repo", lambda _agent: None)
+    assert "tools_ready" not in server._session_info(_agent(), {"session_key": "s1"})

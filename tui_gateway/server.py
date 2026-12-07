@@ -1542,7 +1542,10 @@ def _tools_ready_info(agent) -> dict:
     try:
         from agent import tools_ready as tr
 
-        field = tr.tools_ready_field(tr._session_repo(agent), getattr(agent, "session_id", None))
+        sessions = tr._session_repo(agent)
+        if sessions is None:  # nothing records held tools for it: no news
+            return {}
+        field = tr.tools_ready_field(sessions, getattr(agent, "session_id", None))
         return {"tools_ready": tr.with_loaded(field, agent)}
     except Exception:
         return {}
