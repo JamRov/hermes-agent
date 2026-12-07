@@ -32,27 +32,37 @@ def _entry(name, toolset, check):
     return types.SimpleNamespace(name=name, toolset=toolset, check_fn=check)
 
 
+def _bridge(listed):
+    """A Tool Search bridge tool whose description lists *listed* (what the model was shown)."""
+    return {"type": "function", "function": {
+        "name": "tool_search", "parameters": {},
+        "description": "Search deferred tools. Available: " + ", ".join(listed) + "."}}
+
+
 @pytest.fixture
 def world(monkeypatch):
-    """Fake registry entries, a permitted-name set and uncached check verdicts."""
+    """Fake registry entries, and the tool list a fresh build for the agent's selection serves."""
     from tools import registry as registry_mod
+    from tools import schemas
 
-    state = {"entries": [], "permitted": None}
+    state = {"entries": [], "fresh": [], "calls": []}
 
     monkeypatch.setattr(registry_mod.registry, "get_all_entries", lambda: list(state["entries"]))
     monkeypatch.setattr(
         registry_mod.registry, "get_toolset_for_tool",
         lambda name: next((e.toolset for e in state["entries"] if e.name == name), None))
-    monkeypatch.setattr(registry_mod, "_check_fn_cached", lambda fn: bool(fn()))
-    monkeypatch.setattr(
-        tool_snapshot, "_config_permitted_names",
-        lambda agent: set(state["permitted"]) if state["permitted"] is not None
-        else {e.name for e in state["entries"]} | set(agent.valid_tool_names))
+
+    def fresh_build(**kw):
+        state["calls"].append(kw)
+        return [d if isinstance(d, dict) else _tool(d) for d in state["fresh"]]
+
+    monkeypatch.setattr(schemas, "get_tool_definitions", fresh_build)
     return state
 
 
 def test_flipped_tool_reported(world):
     world["entries"] = [_entry("read_file", "file", None), _entry("ha_get_state", "homeassistant", lambda: True)]
+    world["fresh"] = ["read_file", "ha_get_state"]
     agent = _agent(["read_file"])
 
     held = tools_ready.ready_but_held(agent)
@@ -63,31 +73,71 @@ def test_flipped_tool_reported(world):
 
 def test_unavailable_tool_not_reported(world):
     world["entries"] = [_entry("ha_get_state", "homeassistant", lambda: False)]
+    world["fresh"] = ["read_file"]
 
     assert tools_ready.ready_but_held(_agent(["read_file"])) == frozenset()
 
 
 def test_tool_without_check_fn_not_reported(world):
     world["entries"] = [_entry("late_tool", "late", None)]
+    world["fresh"] = ["read_file", "late_tool"]
 
     assert tools_ready.ready_but_held(_agent(["read_file"])) == frozenset()
 
 
-def test_excluded_toolset_not_reported(world):
-    world["entries"] = [_entry("ha_get_state", "homeassistant", lambda: True)]
-    world["permitted"] = {"read_file"}
+def test_tool_outside_session_selection_not_reported(world):
+    """The fresh build is the agent's own selection: a gated tool from a toolset the session did not
+    enable is not in it, so it is never offered (a reload could not add it)."""
+    world["entries"] = [_entry("gui_tour", "desktop_ui", lambda: True)]
+    world["fresh"] = ["read_file"]
+    agent = _agent(["read_file"], enabled_toolsets=["file"], disabled_toolsets=["browser"])
 
-    assert tools_ready.ready_but_held(_agent(["read_file"])) == frozenset()
+    assert tools_ready.ready_but_held(agent) == frozenset()
+    assert world["calls"][-1]["enabled_toolsets"] == ["file"]
+    assert world["calls"][-1]["disabled_toolsets"] == ["browser"]
 
 
 def test_tool_already_in_session_not_reported(world):
     world["entries"] = [_entry("ha_get_state", "homeassistant", lambda: True)]
+    world["fresh"] = ["ha_get_state"]
 
     assert tools_ready.ready_but_held(_agent(["ha_get_state"])) == frozenset()
 
 
+def test_deferred_tool_missing_from_listing_reported(world):
+    """Behind Tool Search the session lists deferred tools in the bridge description; a frozen listing
+    that omits a now-ready tool is why the model says it has no such tool."""
+    world["entries"] = [_entry("ha_get_state", "homeassistant", lambda: True),
+                        _entry("other_tool", "other", lambda: True)]
+    world["fresh"] = ["read_file", _bridge(["other_tool", "ha_get_state"])]
+    agent = _agent(["read_file"])
+    agent.tools.append(_bridge(["other_tool"]))
+
+    assert tools_ready.ready_but_held(agent) == {"ha_get_state"}
+
+    agent.tools[-1] = _bridge(["other_tool", "ha_get_state"])  # after a rebuild lists it
+    assert tools_ready.ready_but_held(agent) == frozenset()
+
+
+def test_listing_matches_whole_names_only(world):
+    world["entries"] = [_entry("ha_get_state", "homeassistant", lambda: True)]
+    world["fresh"] = ["read_file", _bridge(["ha_get_state"])]
+    agent = _agent(["read_file"])
+    agent.tools.append(_bridge(["ha_get_states_history"]))
+
+    assert tools_ready.ready_but_held(agent) == {"ha_get_state"}
+
+
+def test_top_level_and_listed_both_count_as_exposed(world):
+    world["entries"] = [_entry("ha_get_state", "homeassistant", lambda: True)]
+    world["fresh"] = ["read_file", _bridge(["ha_get_state"])]
+
+    assert tools_ready.ready_but_held(_agent(["read_file", "ha_get_state"])) == frozenset()
+
+
 def test_side_agent_reports_nothing(world):
     world["entries"] = [_entry("ha_get_state", "homeassistant", lambda: True)]
+    world["fresh"] = ["read_file", "ha_get_state"]
 
     assert tools_ready.ready_but_held(_agent(["read_file"], side_agent=True)) == frozenset()
 
@@ -197,13 +247,15 @@ def test_reload_busy_keeps_notice(monkeypatch, sessions):
     assert sessions.config == {"tools_ready_held": ["a"]}
 
 
-def test_auto_reload_adds_tools_before_turn(monkeypatch, sessions):
-    _hold(monkeypatch, {"ha_get_state"})
+def test_auto_reload_adds_tools_before_turn(monkeypatch, world, sessions):
+    world["entries"] = [_entry("ha_get_state", "homeassistant", lambda: True)]
+    world["fresh"] = ["read_file", "ha_get_state"]
     monkeypatch.setattr(tools_ready, "auto_reload_enabled", lambda agent: True)
     monkeypatch.setattr(tool_snapshot, "release_tool_freeze", lambda sid: None)
 
     def fake_refresh(agent, **kw):
         assert kw.get("preserve_prefix") is False
+        agent.tools.append(_tool("ha_get_state"))
         agent.valid_tool_names.add("ha_get_state")
         return {"ha_get_state"}
 
@@ -214,6 +266,32 @@ def test_auto_reload_adds_tools_before_turn(monkeypatch, sessions):
 
     assert "ha_get_state" in agent.valid_tool_names
     assert agent._tools_ready_loaded == ["ha_get_state"]
+    assert sessions.config == {}
+
+
+def test_auto_reload_deferred_tool_rebuilds_once_across_turns(monkeypatch, world, sessions):
+    """A tool that lands deferred (listed in the bridge, not top-level) counts as loaded, so the next
+    turn finds nothing held and does not rebuild again (one cache miss, not one per turn)."""
+    world["entries"] = [_entry("ha_get_state", "homeassistant", lambda: True)]
+    world["fresh"] = ["read_file", _bridge(["ha_get_state"])]
+    monkeypatch.setattr(tools_ready, "auto_reload_enabled", lambda agent: True)
+    monkeypatch.setattr(tool_snapshot, "release_tool_freeze", lambda sid: None)
+    rebuilds = []
+
+    def fake_refresh(agent, **kw):
+        rebuilds.append(kw)
+        agent.tools = [_tool("read_file"), _bridge(["ha_get_state"])]
+        agent.valid_tool_names = {"read_file", "tool_search"}
+        return {"tool_search"}
+
+    monkeypatch.setattr(tool_snapshot, "refresh_agent_mcp_tools", fake_refresh)
+    agent = _agent(["read_file"], session_id="s1")
+
+    tools_ready.note_tools_ready(agent)
+    assert agent._tools_ready_loaded == ["ha_get_state"]
+    tools_ready.note_tools_ready(agent)
+
+    assert len(rebuilds) == 1
     assert sessions.config == {}
 
 

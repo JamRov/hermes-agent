@@ -10,28 +10,55 @@ Names only: nothing here reads, returns or logs a credential, an env var name or
 
 from __future__ import annotations
 
+import re
 from typing import Any, Iterable
 
 
+_NAME_TOKEN = re.compile(r"[\w\-]+")
+
+
 def ready_but_held(agent: Any) -> frozenset[str]:
-    """Registered tools the agent's toolset selection permits, missing from its session, gated by a
-    ``check_fn`` that passes now. A tool without a ``check_fn`` missing from the session is a late
-    registration, which the snapshot refresh appends by itself, so it is not reported. Side agents
-    never report."""
+    """Gated tools (registered with a ``check_fn``) that a fresh build for the agent's own toolset
+    selection exposes and its live session exposes nowhere. Exposed means a top-level tool, or a name
+    listed in a Tool Search bridge description: behind Tool Search a deferred tool is callable through
+    the bridge, but a frozen listing that never names it leaves the model unaware of it. A gated tool
+    the selection leaves out is in neither build, so it is never offered. Side agents never report."""
     if getattr(agent, "side_agent", False):
         return frozenset()
-    from agent import tool_snapshot
     from tools import registry as registry_mod
 
-    session = set(getattr(agent, "valid_tool_names", None) or ())
-    permitted = tool_snapshot._config_permitted_names(agent)
-    held = set()
-    for entry in registry_mod.registry.get_all_entries():
-        if entry.check_fn is None or entry.name in session or entry.name not in permitted:
-            continue
-        if registry_mod._check_fn_cached(entry.check_fn):
-            held.add(entry.name)
-    return frozenset(held)
+    gated = {entry.name for entry in registry_mod.registry.get_all_entries() if entry.check_fn is not None}
+    if not gated:
+        return frozenset()
+    fresh = _exposed_names(_fresh_tool_defs(agent), gated)
+    return frozenset(fresh - _exposed_names(getattr(agent, "tools", None), gated))
+
+
+def _fresh_tool_defs(agent: Any) -> list:
+    """What the agent's next rebuild would carry: the refresh's own build (same selection, same
+    surface), past the check_fn cache the caller shares."""
+    from agent.tool_snapshot import _resolve_refresh_toolsets
+    from tools.schemas import get_tool_definitions
+    from tools.toolsets import agent_tool_surface
+
+    enabled, disabled = _resolve_refresh_toolsets(agent, None, None)
+    return agent_tool_surface(agent, list(
+        get_tool_definitions(enabled_toolsets=enabled, disabled_toolsets=disabled, quiet_mode=True) or []))
+
+
+def _exposed_names(defs: Any, candidates: set) -> set:
+    """The *candidates* a tool list shows the model: top-level names, plus whole names a bridge
+    tool's description lists."""
+    from tools.tool_search_catalog import BRIDGE_TOOL_NAMES
+
+    shown = set()
+    for tool_def in defs or ():
+        fn = (tool_def or {}).get("function") or {}
+        name = fn.get("name") or ""
+        shown.add(name)
+        if name in BRIDGE_TOOL_NAMES:
+            shown.update(_NAME_TOKEN.findall(str(fn.get("description") or "")))
+    return shown & candidates
 
 
 def toolsets_for(names: Iterable[str]) -> list[str]:
@@ -136,9 +163,10 @@ def _auto_reload(agent: Any, held: frozenset[str], sessions: Any, session_id: An
     if session_id:
         tool_snapshot.release_tool_freeze(session_id)
     tool_snapshot.refresh_agent_mcp_tools(agent, quiet_mode=True, preserve_prefix=False)
-    loaded = sorted(n for n in held if n in (getattr(agent, "valid_tool_names", None) or ()))
+    still_held = ready_but_held(agent)  # a tool may land deferred: listed in the bridge, not top-level
+    loaded = sorted(held - still_held)
     agent._tools_ready_loaded = loaded
-    agent._tools_ready_held = held - set(loaded)
+    agent._tools_ready_held = still_held
     if sessions is not None and session_id:
         clear_tools_ready(sessions, session_id)
     return agent._tools_ready_held
