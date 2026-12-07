@@ -72,6 +72,14 @@ class McpServerStatus(OpenModel):
     error: str | None = None
 
 
+class ToolsReadyInfo(OpenModel):
+    """``tui_gateway/server.py::_tools_ready_info``: the ``tools_ready`` field of ``session.info``."""
+
+    tools: list[str] = Field(default_factory=list)
+    toolsets: list[str] = Field(default_factory=list)
+    auto_loaded: list[str] = Field(default_factory=list)
+
+
 class SessionLiveInfo(OpenModel):
     """``tui_gateway/server.py::_session_info`` — the ``session.info`` event and the ``info`` field of
     ``session.create`` / ``session.resume`` / ``session.activate`` results."""
@@ -88,6 +96,9 @@ class SessionLiveInfo(OpenModel):
     approval_mode: str = "manual"
     tools: dict[str, list[str]] = Field(default_factory=dict)
     skills: dict[str, list[str]] = Field(default_factory=dict)
+    # Tools the chat holds back although they are ready (a reload adds them), and the ones an opted-in
+    # auto reload just added (reported once); None when there is neither.
+    tools_ready: ToolsReadyInfo | None = None
     cwd: str = ""
     branch: str | None = None
     project: ProjectRef | None = None

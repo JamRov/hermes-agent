@@ -22,6 +22,12 @@ export interface NoticeTranslations {
     /** A reloaded MCP server the chat does not run (no_mcp, an explicit pick, a platform allowlist). */
     /** Configured MCP servers that did not connect on reload. */
     mcpReloadUnavailable: (servers: string) => string
+    /** Tools that became usable while this chat's tool list stayed fixed; a reload adds them. */
+    toolsReady: (toolsets: string, count: number) => string
+    /** The notice's button: reload.mcp for this chat. */
+    toolsReadyReload: string
+    /** The automatic reload (approvals.tools_ready_auto_reload) added these toolsets before the turn. */
+    toolsLoaded: (toolsets: string) => string
     /** An edit/restore/regenerate whose target compaction archived: the owner refused the rewind. */
     compactedTurnUnavailable: string
     /** The same refusal for any other stale target: undone in another window, not a user turn, or gone. */

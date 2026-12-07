@@ -1,5 +1,11 @@
 import type { ThreadMessageLike } from '@assistant-ui/react'
-import { type BillingBlock, type MessageCompletePayload, type PersistedTurn, type ToolLabel } from '@hermes/shared'
+import {
+  type BillingBlock,
+  type MessageCompletePayload,
+  type PersistedTurn,
+  type ToolLabel,
+  type ToolsReadyInfo
+} from '@hermes/shared'
 
 import type { ErrorSurface } from '@/lib/error-surface'
 import type { ToolResultMetadata } from '@/lib/tool-result-metadata'
@@ -175,6 +181,8 @@ export type GatewayEventPayload = {
   branch?: string
   terminal_backend?: string
   credential_warning?: string
+  /** session.info: tools held back although ready (null: none); absent from partial snapshots. */
+  tools_ready?: ToolsReadyInfo | null
   install_warning?: string
   personality?: string
   usage?: Partial<UsageStats>

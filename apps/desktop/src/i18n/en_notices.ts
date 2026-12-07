@@ -26,6 +26,9 @@ export const enNotices = {
     mcpReloadDeferred:
       'This chat is busy: the MCP change applies once its turn finishes and MCP reloads again, or when you reopen the chat',
     mcpReloadUnavailable: servers => `Did not connect: ${servers}`,
+    toolsReady: (toolsets, count) => `New tools are ready for this chat: ${toolsets} (${count} tools)`,
+    toolsReadyReload: 'Reload',
+    toolsLoaded: toolsets => `Loaded new tools: ${toolsets}`,
     compactedTurnUnavailable:
       "That message was summarized when the chat was compressed, so it can't be restored or edited anymore.",
     staleTurnUnavailable: "That message is no longer in this chat's history.",

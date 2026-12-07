@@ -1440,6 +1440,7 @@ def _fast_tier_applies(agent, model: str, provider: str, *, route_known: bool, t
 def _session_info(agent, session: dict | None = None) -> dict:
     if session is None:
         session = next((c for c in _sessions.values() if c.get("agent") is agent), None)
+    tools_ready = _tools_ready_info(agent)
     agent = session_runtime_view(agent)
     sess = session or {}
     mirror = _metadata_mirror(session)
@@ -1528,7 +1529,29 @@ def _session_info(agent, session: dict | None = None) -> dict:
         info["update_command"] = recommended_update_command()
     if live_agent and (warn := _probe_credentials(agent)):
         info["credential_warning"] = warn
+    info["tools_ready"] = tools_ready
     return info
+
+
+def _tools_ready_info(agent) -> dict | None:
+    """The tools this chat holds back although they are ready, for the Desktop's reload notice, and
+    the ones an opted-in auto reload just added (reported once). None when there is neither."""
+    if agent is None:
+        return None
+    try:
+        from agent import tools_ready as tr
+
+        sessions = tr._session_repo(agent)
+        sid = getattr(agent, "session_id", None)
+        held = tr.held_names(sessions, sid) if sessions is not None and sid else []
+        loaded = list(getattr(agent, "_tools_ready_loaded", None) or [])
+        if loaded:
+            agent._tools_ready_loaded = None
+        if not held and not loaded:
+            return None
+        return {"tools": sorted(held), "toolsets": tr.toolsets_for([*held, *loaded]), "auto_loaded": sorted(loaded)}
+    except Exception:
+        return None
 
 
 def _tool_ctx(name: str, args: dict) -> str:

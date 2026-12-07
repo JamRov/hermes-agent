@@ -3,10 +3,12 @@ import { mergeUsage, usageFromTick } from '@hermes/shared'
 import { finalizeInterruptedMessages } from '@/lib/chat-messages'
 import { normalizePersonalityValue } from '@/lib/chat-runtime'
 import { modelOptionsQueryKey } from '@/lib/model-options'
+import { showToolsReady } from '@/lib/tools-ready'
 import { reconcileApprovalModeForProfile } from '@/store/approval-mode'
 import { clearSettledClarifyRequest } from '@/store/clarify'
 import { reconcileSessionCompacting } from '@/store/compaction'
 import { refreshBackgroundProcesses } from '@/store/composer-status'
+import { $gateway } from '@/store/gateway'
 import { requestDesktopOnboardingForCredentialWarning } from '@/store/onboarding'
 import { pendingSnapshotFence, reconcilePendingSubmissions } from '@/store/pending-submissions'
 import { followActiveSessionCwd } from '@/store/projects'
@@ -798,6 +800,13 @@ export function handleSessionInfoEvent(ctx: GatewayEventContext): boolean {
     }
 
     requestDesktopOnboardingForCredentialWarning(payload?.credential_warning)
+
+    // Tools this chat holds back although they became usable: offer a reload (the chat's own session only).
+    const gateway = $gateway.get()
+
+    if (isActiveEvent && sessionId && gateway && payload && 'tools_ready' in payload) {
+      showToolsReady(gateway, sessionId, payload.tools_ready ?? null)
+    }
 
     if (apply) {
       reportInstallMethodWarning(payload?.install_warning)
