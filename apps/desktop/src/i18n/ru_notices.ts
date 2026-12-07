@@ -26,6 +26,9 @@ export const ruNotices = {
     mcpReloadDeferred:
       'Чат занят: изменение MCP применится, когда завершится текущий ход и MCP будет перезагружен снова, или при повторном открытии чата',
     mcpReloadUnavailable: servers => `Не удалось подключиться: ${servers}`,
+    toolsReady: (toolsets, count) => `Для этого чата готовы новые инструменты: ${toolsets} (${count} шт.)`,
+    toolsReadyReload: 'Перезагрузить',
+    toolsLoaded: toolsets => `Загружены новые инструменты: ${toolsets}`,
     compactedTurnUnavailable:
       'Это сообщение было сжато в краткое изложение при сжатии чата, поэтому его больше нельзя восстановить или изменить.',
     staleTurnUnavailable: 'Этого сообщения больше нет в истории этого чата.',

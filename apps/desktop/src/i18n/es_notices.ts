@@ -26,6 +26,9 @@ export const esNotices = {
     mcpReloadDeferred:
       'Este chat está ocupado: el cambio de MCP se aplica cuando termine su turno y MCP se recargue de nuevo, o al volver a abrir el chat',
     mcpReloadUnavailable: servers => `No se conectó: ${servers}`,
+    toolsReady: (toolsets, count) => `Hay herramientas nuevas listas para este chat: ${toolsets} (${count} herramientas)`,
+    toolsReadyReload: 'Recargar',
+    toolsLoaded: toolsets => `Herramientas nuevas cargadas: ${toolsets}`,
     compactedTurnUnavailable:
       'Ese mensaje se resumió al comprimir el chat, así que ya no se puede restaurar ni editar.',
     staleTurnUnavailable: 'Ese mensaje ya no está en el historial de este chat.',

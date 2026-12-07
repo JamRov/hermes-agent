@@ -26,6 +26,9 @@ export const frNotices = {
     mcpReloadDeferred:
       'Cette discussion est occupée : la modification MCP s’applique à la fin de son tour et au prochain rechargement MCP, ou à la réouverture de la discussion',
     mcpReloadUnavailable: servers => `Connexion impossible : ${servers}`,
+    toolsReady: (toolsets, count) => `De nouveaux outils sont prêts pour cette conversation : ${toolsets} (${count} outils)`,
+    toolsReadyReload: 'Recharger',
+    toolsLoaded: toolsets => `Nouveaux outils chargés : ${toolsets}`,
     compactedTurnUnavailable:
       'Ce message a été résumé lors de la compression de la conversation : il ne peut plus être restauré ni modifié.',
     staleTurnUnavailable: 'Ce message ne fait plus partie de l’historique de cette discussion.',

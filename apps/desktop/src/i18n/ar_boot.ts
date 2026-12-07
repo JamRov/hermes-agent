@@ -91,6 +91,9 @@ export const arBoot = {
     mcpReloadDeferred:
       'هذه المحادثة مشغولة: يُطبَّق تغيير MCP بعد انتهاء دورها وإعادة تحميل MCP مجددًا، أو عند إعادة فتح المحادثة',
     mcpReloadUnavailable: servers => `تعذّر الاتصال: ${servers}`,
+    toolsReady: (toolsets, count) => `أدوات جديدة جاهزة لهذه المحادثة: ${toolsets} (${count} أدوات)`,
+    toolsReadyReload: 'إعادة التحميل',
+    toolsLoaded: toolsets => `تم تحميل أدوات جديدة: ${toolsets}`,
     compactedTurnUnavailable: 'تم تلخيص هذه الرسالة عند ضغط المحادثة، لذا لم يعد بالإمكان استعادتها أو تحريرها.',
     staleTurnUnavailable: 'لم تعد هذه الرسالة موجودة في سجل هذه المحادثة.',
     sessionCommands: arSessionCommands,

@@ -26,6 +26,9 @@ export const deNotices = {
     mcpReloadDeferred:
       'Dieser Chat ist beschäftigt: Die MCP-Änderung gilt, sobald sein Durchlauf endet und MCP erneut geladen wird, oder wenn du den Chat wieder öffnest',
     mcpReloadUnavailable: servers => `Keine Verbindung: ${servers}`,
+    toolsReady: (toolsets, count) => `Neue Werkzeuge sind für diesen Chat bereit: ${toolsets} (${count} Werkzeuge)`,
+    toolsReadyReload: 'Neu laden',
+    toolsLoaded: toolsets => `Neue Werkzeuge geladen: ${toolsets}`,
     compactedTurnUnavailable:
       'Diese Nachricht wurde beim Komprimieren des Chats zusammengefasst und kann nicht mehr wiederhergestellt oder bearbeitet werden.',
     staleTurnUnavailable: 'Diese Nachricht ist nicht mehr im Verlauf dieses Chats.',

@@ -26,6 +26,9 @@ export const jaNotices = {
     mcpReloadDeferred:
       'このチャットは処理中です。MCP の変更は現在のターンが終わって MCP を再読み込みしたとき、またはチャットを開き直したときに反映されます',
     mcpReloadUnavailable: servers => `接続できませんでした: ${servers}`,
+    toolsReady: (toolsets, count) => `このチャットで新しいツールが使えます: ${toolsets}（${count} 個）`,
+    toolsReadyReload: '再読み込み',
+    toolsLoaded: toolsets => `新しいツールを読み込みました: ${toolsets}`,
     compactedTurnUnavailable: 'このメッセージはチャットの圧縮時に要約されたため、復元や編集はできなくなりました。',
     staleTurnUnavailable: 'このメッセージはこのチャットの履歴にはもうありません。',
     sessionCommands: jaSessionCommands,
