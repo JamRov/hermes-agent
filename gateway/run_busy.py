@@ -1170,6 +1170,12 @@ class GatewayBusySessionMixin:
         if now - (_busy_state.turn.busy_ack_ts if _busy_state else 0) < 30:
             return  # interrupt sent (if not queue), ack already delivered recently
 
+        source = event.source
+        override = self._channel_override(
+            source.platform, source.chat_id, source.thread_id, source.parent_chat_id, source=source,
+        )
+        if override is not None and override.busy_ack_enabled is False:
+            return
         if is_steer_mode and not self._busy_steer_ack_enabled(event, session_key):
             return
 

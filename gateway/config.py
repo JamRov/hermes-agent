@@ -478,6 +478,7 @@ class ChannelOverride:
     allow_silence: Optional[bool] = None
     # This channel's ``compression.idle_compact_after_seconds`` (0 turns it off here); None = the global value.
     idle_compact_after_seconds: Optional[int] = None
+    busy_ack_enabled: Optional[bool] = None
 
     def to_dict(self) -> dict[str, Any]:
         return {k: v for k, v in asdict(self).items() if v is not None}
@@ -491,6 +492,8 @@ class ChannelOverride:
         # A malformed value is ignored (the global one applies); a negative one is 0 (off), as globally.
         idle = None if isinstance(idle, bool) else _coerce_num(int, idle, None)
         values["idle_compact_after_seconds"] = None if idle is None else max(0, idle)
+        if not isinstance(values["busy_ack_enabled"], bool):
+            values["busy_ack_enabled"] = None
         return cls(**values)
 
 

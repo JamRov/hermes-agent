@@ -4,6 +4,7 @@ Verifies that users get an immediate status response instead of total silence
 when the agent is working on a task. See PR fix for the @Lonely__MH report.
 """
 import time
+from types import SimpleNamespace
 from unittest.mock import ANY, AsyncMock, MagicMock, patch
 
 import pytest
@@ -93,6 +94,54 @@ class TestBusySessionAck:
 
         adapter._send_with_retry.assert_not_awaited()
 
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("redirected", [False, True])
+    @pytest.mark.parametrize(
+        ("channel_overrides", "parent_id", "ack_expected"),
+        [
+            ({"100": {"busy_ack_enabled": False}}, "100", False),
+            ({"100": {"busy_ack_enabled": False}, "101": {"busy_ack_enabled": True}}, "100", True),
+            ({"100": {"busy_ack_enabled": "false"}}, "100", True),
+            ({"100": {"busy_ack_enabled": False}}, "200", True),
+        ],
+    )
+    async def test_discord_thread_channel_override_controls_only_ack(
+        self, monkeypatch, channel_overrides, parent_id, ack_expected, redirected,
+    ):
+        from gateway.config import GatewayConfig
+
+        monkeypatch.delenv("HERMES_GATEWAY_BUSY_ACK_ENABLED", raising=False)
+        runner, _ = _make_runner()
+        runner.config = GatewayConfig.from_dict({
+            "platforms": {"discord": {"channel_overrides": channel_overrides}},
+        })
+        source = SessionSource(
+            platform=Platform.DISCORD,
+            chat_id="101",
+            chat_type="thread",
+            user_id="102",
+            thread_id="101",
+            guild_id="103",
+            parent_chat_id=parent_id,
+        )
+        event = MessageEvent(text="Please check this", message_type=MessageType.TEXT, source=source)
+        adapter = _make_adapter("discord")
+        session_key = build_session_key(source)
+        running_agent = MagicMock()
+        runner._interrupt_running_agent_for_busy_event = AsyncMock()
+        runner._compose_busy_ack_message = MagicMock(return_value="Busy acknowledgement")
+        steer = SimpleNamespace(effective_mode="interrupt", redirected=redirected,
+                                demoted_for_subagents=False, demoted_for_compression=False)
+
+        await runner._busy_interrupt_and_ack(event, session_key, adapter, None, running_agent, steer)
+
+        if redirected:
+            runner._interrupt_running_agent_for_busy_event.assert_not_awaited()
+        else:
+            runner._interrupt_running_agent_for_busy_event.assert_awaited_once_with(event, adapter, running_agent)
+        assert adapter._send_with_retry.await_count == int(ack_expected)
+        assert bool(runner._session_state(session_key).turn.busy_ack_ts) is ack_expected
 
     @pytest.mark.asyncio
     async def test_telegram_grace_followups_respect_queue_fifo(self, monkeypatch):

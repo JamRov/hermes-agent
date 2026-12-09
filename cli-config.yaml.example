@@ -1545,6 +1545,11 @@ platform_toolsets:
 #         # reply policy. Failures remain visible.
 #         # Restart the gateway after changing room overrides.
 #         allow_silence: true
+#   discord:
+#     channel_overrides:
+#       "123456789012345678":
+#         # Suppress busy acknowledgements in this channel and its threads.
+#         busy_ack_enabled: false
 #   slack:
 #     extra:
 #       # Render live tool calls as Slack-native plan/task cards. This explicit
